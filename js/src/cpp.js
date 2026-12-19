@@ -5,7 +5,7 @@
 // (clang/headers.txt), and the ones they pull in, are inside the checker; any
 // other standard header is "not found".
 //
-//   import { checkCpp } from "@wasmplc/live-check/cpp";
+//   import { checkCpp } from "@wasmplc/browser-toolchain/cpp";
 //   checkCpp(module, { "main.cpp": text, "plc.h": header });   // -> [{ file, line, column, severity, message }]
 
 import { runWasi } from "./wasi.js";

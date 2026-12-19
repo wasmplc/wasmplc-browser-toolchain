@@ -2,7 +2,7 @@
 // the build uses (or, for C and C++, the front ends inside the build's zig), built to
 // WebAssembly and kept on the visitor's machine.
 //
-//   import { loadChecker } from "@wasmplc/live-check";
+//   import { loadChecker } from "@wasmplc/browser-toolchain";
 //   const manifest = await (await fetch("/checkers/manifest.json")).json();
 //   const checker = await loadChecker(manifest, "micropython", { base: "/checkers/", server });
 //   checker?.check({ "main.py": text });   // -> diagnostics, or null when it does not match the server

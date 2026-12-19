@@ -1,8 +1,9 @@
-# wasmplc-live-check
+# wasmplc-browser-toolchain
 
-WasmPLC's live check: the checkers that run in the browser while a PLC program is typed, one per
-language, so an error shows on its line before Build is pressed. The
-Workbench and the playground on wasmplc.com use them.
+WasmPLC's toolchain in the browser. Today it holds the live check: the checkers that run in the
+browser while a PLC program is typed, one per language, so an error shows on its line before
+Build is pressed. Next come the builders, so the playground can build a program with no
+server. The Workbench and the playground on wasmplc.com use them.
 
 | Language | Checker | Its compiler, as the build's | Size |
 |---|---|---|---:|
@@ -83,10 +84,10 @@ accepts; `zig c++` on the same C++ programs, error by error.
 
 ## In the page: `js/`
 
-`@wasmplc/live-check`, plain JavaScript modules with no dependencies:
+`@wasmplc/browser-toolchain`, plain JavaScript modules with no dependencies:
 
 ```js
-import { loadChecker } from "@wasmplc/live-check";
+import { loadChecker } from "@wasmplc/browser-toolchain";
 const manifest = await (await fetch("/checkers/manifest.json")).json();
 const checker = await loadChecker(manifest, "micropython", { base: "/checkers/", server });
 checker?.check({ "main.py": text }); // [{ file, line, column, severity, message }]

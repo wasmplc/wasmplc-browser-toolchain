@@ -1,7 +1,7 @@
 // Structured Text's checker: iecf's check (iecf/ in this repository)
 // behind one call, in the browser or in Node.
 //
-//   import { load } from "@wasmplc/live-check/iecf";
+//   import { load } from "@wasmplc/browser-toolchain/iecf";
 //   const iecf = await load(fetch("iecf-<hash>.wasm"));   // or the bytes, or the compiled module
 //   iecf.version;                                  // "0.0.1+3f2a9c1d0b7e", as `iecf --version`
 //   iecf.check([{ name: "main.st", text }], { extensions: ["implicit-externals"] });

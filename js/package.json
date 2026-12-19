@@ -1,7 +1,7 @@
 {
-  "name": "@wasmplc/live-check",
+  "name": "@wasmplc/browser-toolchain",
   "version": "0.1.0",
-  "description": "WasmPLC's in-browser checkers: load, cache, match to the server, check",
+  "description": "WasmPLC's toolchain in the browser: load, cache and match its checkers to the server, check",
   "type": "module",
   "license": "Apache-2.0 OR MIT",
   "exports": {
