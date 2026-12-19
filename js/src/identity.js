@@ -1,7 +1,7 @@
 // Which compiler a checker is: `{compiler, version, commit?}`, in its
 // `checker.identity` custom section, readable from the compiled module
-// before it is run. The engineering server reports the same for each
-// language (GET /toolchain); a checker is used only when the two match.
+// before it is run. sameCompiler compares it with another toolchain's
+// identity in the same form.
 
 const SECTION = "checker.identity";
 

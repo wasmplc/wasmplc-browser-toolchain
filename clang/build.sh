@@ -1,9 +1,15 @@
 #!/bin/sh
-# C++'s checker: clang's front end at the LLVM release inside the pinned zig,
-# built to WebAssembly with only what parsing and type-checking need (no code
-# generator, no driver binary), around check.cpp.
+# C++'s checker and the browser's zig cc, from the LLVM release inside the
+# pinned zig, built to WebAssembly:
+# - checker.wasm: clang's front end with only what parsing and type-checking
+#   need (no code generator, no driver binary), around check.cpp;
+# - cc.wasm: clang with the WebAssembly code generator, and lld's wasm
+#   linker, around cc.cpp - zig cc's compiles and links as zig itself runs
+#   them (gen-cc.mjs), for the build in the browser; rt/ is the C runtime
+#   zig links a program with.
 #
-#   clang/build.sh <out>    writes <out>/checker.wasm and <out>/identity.json
+#   clang/build.sh <out>    writes <out>/checker.wasm, <out>/identity.json,
+#                           <out>/cc.wasm and <out>/rt/
 #
 #   ZIG        the pinned zig
 #   LLVM_DIR   the llvm-project checkout at pins.json's llvm revision (the
@@ -15,7 +21,7 @@
 #
 # wasi.patch is YoWASP's patch for LLVM on WASI (github.com/YoWASP/llvm-project,
 # branch llvmorg-22.1.0+wasm, by Catherine "whitequark"), less the parts for
-# libc++, lld and the interpreter, which the checker doesn't build.
+# libc++ and the interpreter, which neither builds.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$(mkdir -p "$1" && cd "$1" && pwd)
@@ -38,10 +44,11 @@ if [ ! -x "$SDK/bin/clang++" ]; then
   curl -sSfL "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${SDK_VERSION%%.*}/wasi-sdk-$SDK_VERSION-x86_64-linux.tar.gz" | tar xzf - -C "$B/sdk"
 fi
 
-COMMON="-G Ninja -Wno-dev -DCMAKE_BUILD_TYPE=MinSizeRel -DLLVM_ENABLE_PROJECTS=clang -DLLVM_TARGETS_TO_BUILD=WebAssembly
+COMMON="-G Ninja -Wno-dev -DCMAKE_BUILD_TYPE=MinSizeRel -DLLVM_ENABLE_PROJECTS=clang;lld -DLLVM_TARGETS_TO_BUILD=WebAssembly
   -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_DOCS=OFF
   -DCLANG_INCLUDE_DOCS=OFF -DCLANG_INCLUDE_TESTS=OFF
-  -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_LIBXML2=OFF"
+  -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_LIBXML2=OFF
+  -DLLVM_APPEND_VC_REV=OFF"
 
 # Table generators for this machine.
 if [ ! -x "$B/host/bin/clang-tblgen" ]; then
@@ -100,3 +107,21 @@ if command -v wasm-opt >/dev/null; then
   wasm-opt -Oz --all-features "$OUT/checker.wasm" -o "$OUT/checker.wasm"
 fi
 printf '{"compiler":"zig","version":"%s"}\n' "$("$ZIG" version)" > "$OUT/identity.json"
+
+# zig cc: the code generator and the linker besides, and zig's commands.
+ninja -C "$B/wasm" clangCodeGen lldWasm lldCommon LLVMWebAssemblyCodeGen LLVMWebAssemblyAsmParser \
+  LLVMWebAssemblyDesc LLVMWebAssemblyInfo LLVMWebAssemblyUtils
+rm -rf "$OUT/rt"
+node "$HERE/gen-cc.mjs" "$ZIG" "$B/gen-cc"
+cp -r "$B/gen-cc/rt" "$OUT/rt"
+# Every library built: the linker takes from each only what is used.
+"$SDK/bin/clang++" --target=wasm32-wasip1 --sysroot "$SDK/share/wasi-sysroot" -mcpu=lime1 -Os -flto \
+  -std=c++17 -fno-exceptions -fno-rtti \
+  -I"$LLVM_DIR/llvm/include" -I"$LLVM_DIR/clang/include" -I"$LLVM_DIR/lld/include" \
+  -I"$B/wasm/include" -I"$B/wasm/tools/clang/include" -I"$B/gen-cc" \
+  "$HERE/cc.cpp" "$B"/wasm/lib/lib*.a -lwasi-emulated-mman -ldl \
+  -Wl,--max-memory=4294967296 -Wl,-z,stack-size=8388608,--stack-first -Wl,--strip-all \
+  -o "$OUT/cc.wasm"
+if command -v wasm-opt >/dev/null; then
+  wasm-opt -Oz --all-features "$OUT/cc.wasm" -o "$OUT/cc.wasm"
+fi

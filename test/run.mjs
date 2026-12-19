@@ -92,7 +92,7 @@ for (const [name, text] of Object.entries(py)) {
   const same = d.length === 0 ? nativeLast === "ok" : nativeLast.endsWith(d[0].message) && Number(nativeLine) === d[0].line;
   same ? ok(`micropython: ${name.padEnd(12)} ${ms.toFixed(1).padStart(6)} ms  ${wasmLast}`) : fail(`micropython: ${name}: build says ${nativeLast}, checker says ${wasmLast}`);
 }
-// Native code is left out on purpose: still an error, as WasmPLC runs bytecode.
+// Native code is left out on purpose (micropython/build.sh): still an error.
 for (const deco of ["native", "viper"]) {
   const d = checkMicroPython(modules.micropython, `@micropython.${deco}\ndef scan():\n    pass\n`);
   d.length === 1 && d[0].line === 1 ? ok(`micropython: @micropython.${deco} is an error (${d[0].message})`) : fail(`micropython: @micropython.${deco}`);

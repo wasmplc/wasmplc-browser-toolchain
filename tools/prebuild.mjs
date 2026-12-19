@@ -1,0 +1,109 @@
+// The build, run here in Node from what build.sh made: an ST program and a
+// Python program (--wasm-eh) built and run (no imports, init, scans), and
+// the objects the builds kept - the Python VM's, the ST programs' libm -
+// packed as objects.pack: a build that starts with them compiles only the
+// program. They are made by the same tools from the same sources pack, so
+// their names (the build's keys) are the ones the build looks for.
+//
+//   node tools/prebuild.mjs <dir>   reads <dir>/{wasmplc-build,cc,iecf,
+//                                   mpy-cross}.wasm, sysroot.pack and
+//                                   sources.pack; writes <dir>/objects.pack
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { build, newFs, addPack } from "../js/src/build.js";
+import { pack } from "./pack.mjs";
+
+const dir = process.argv[2];
+const mod = (name) => new WebAssembly.Module(readFileSync(join(dir, name)));
+const tools = { build: mod("wasmplc-build.wasm"), cc: mod("cc.wasm"), iecf: mod("iecf.wasm"), mpyCross: mod("mpy-cross.wasm") };
+const fs = newFs();
+for (const p of ["sysroot.pack", "sources.pack"]) addPack(fs, readFileSync(join(dir, p)));
+
+const decoder = new TextDecoder();
+let failed = 0;
+const say = (ok, what) => {
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"}  ${what}`);
+};
+function run(args, files, into = fs) {
+  for (const [k, v] of Object.entries(files)) into.files.set(`work/${k}`, new TextEncoder().encode(v));
+  into.dirs.add("work");
+  into.files.delete("work/program.wasm");
+  const t = performance.now();
+  const r = build(tools, into, args);
+  const s = ((performance.now() - t) / 1000).toFixed(1);
+  if (r.code) console.log(r.stdout + r.stderr);
+  return { r, s, wasm: into.files.get("work/program.wasm") };
+}
+function start(wasm, scans) {
+  const x = new WebAssembly.Instance(new WebAssembly.Module(wasm), {}).exports;
+  x.init();
+  for (let i = 0; i < scans; i++) x.scan(10000);
+  return x;
+}
+
+// ---- Structured Text ----
+{
+  const st = `PROGRAM main
+VAR count : INT; END_VAR
+count := count + 1;
+END_PROGRAM
+CONFIGURATION c RESOURCE r ON PLC TASK t(INTERVAL := T#10ms); PROGRAM p WITH t : main; END_RESOURCE END_CONFIGURATION
+`;
+  const { r, s, wasm } = run(["st", "/work/program.st", "-o", "/work/program.wasm", "--compiler", "iecf"], { "program.st": st });
+  say(r.code === 0 && wasm, `an ST program builds (${s} s)`);
+  if (wasm) {
+    start(wasm, 5);
+    say(true, "and runs");
+  }
+}
+
+// ---- Python, --wasm-eh ----
+const py = `count = 0
+caught = 0
+
+
+def check(n):
+    if n % 3 == 0:
+        raise ValueError(n)
+
+
+def scan():
+    global count, caught
+    count += 1
+    try:
+        check(count)
+    except ValueError:
+        caught += 1
+`;
+const config = JSON.stringify({ config: { name: "c", resource: "r", tasks: [{ name: "t", interval_us: 10000, priority: 0 }], instances: [{ name: "i", pou: "main", task: "t" }] } });
+const pyArgs = ["st", "/work/project.st", "-o", "/work/program.wasm", "--compiler", "iecf", "--config", "/work/wasmplc.json", "--py", "/work/main.py", "--wasm-eh"];
+const pyFiles = { "project.st": "", "main.py": py, "wasmplc.json": config };
+for (const which of ["first", "second"]) {
+  const { r, s, wasm } = run(pyArgs, pyFiles);
+  const kept = /(\d+) reused/.exec(r.stdout)?.[1] ?? "0";
+  say(r.code === 0 && wasm, `a Python program builds, ${which} time (${s} s, ${kept} objects kept)`);
+  if (which === "second") say(Number(kept) > 100, "the second reuses the VM");
+  if (wasm) {
+    const x = start(wasm, 12);
+    const globals = decoder.decode(new Uint8Array(x.memory.buffer, x.wasmplc_py_globals_offset(), x.wasmplc_py_globals()));
+    say(/count=12\b/.test(globals) && /caught=4\b/.test(globals), "and runs: 12 scans, 4 exceptions caught");
+  }
+}
+
+// ---- the kept objects ----
+const prefix = "cache/wasmplc/reused-objects/";
+const kept = Object.fromEntries([...fs.files].filter(([k]) => k.startsWith(prefix) && !k.slice(prefix.length).startsWith(".")));
+const bytes = pack(kept);
+writeFileSync(join(dir, "objects.pack"), bytes);
+console.log(`objects.pack: ${Object.keys(kept).length} objects, ${bytes.length} bytes`);
+
+// ---- as the browser starts: the three packs, nothing built yet ----
+{
+  const fresh = newFs();
+  for (const p of ["sysroot.pack", "sources.pack", "objects.pack"]) addPack(fresh, readFileSync(join(dir, p)));
+  const { r, s, wasm } = run(pyArgs, pyFiles, fresh);
+  const reused = /(\d+) reused/.exec(r.stdout)?.[1] ?? "0";
+  say(r.code === 0 && wasm && Number(reused) > 100, `with objects.pack, a first Python build compiles only the program (${s} s, ${reused} objects kept)`);
+}
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,107 @@
+// Generates what cc.cpp builds in, from the pinned zig: for each way
+// wasmplc-build calls `zig cc` (PROFILES), the command zig itself runs for it
+// (`zig cc -###`) - clang's cc1 for a compile, wasm-ld for a link - with
+// slots where each call's own files and options go:
+//
+//   cc.inc   the profiles: their `zig cc` options (the key a call is
+//            matched by) and zig's command, paths moved under /zig;
+//   rt/      the C runtime zig links a wasm32-wasi program with (its
+//            libc.a, compiler-rt, crt1-reactor.o, ...), served at /zig/rt.
+//
+// A call's own options are what zig passes through: -isystem (after zig's
+// own), -D and -I (in their order, after zig's -D NDEBUG), the input and the
+// output (and its name, -main-file-name). Everything else is the profile, matched exactly: a call no profile
+// has is refused, never guessed.
+//
+//   node gen-cc.mjs <zig> <out>
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { spawnSync } from "node:child_process";
+
+const [zig, out] = process.argv.slice(2);
+mkdirSync(out, { recursive: true });
+
+// wasmplc-build's compile_wasm calls.
+const FEATURES = "-mcpu=mvp+bulk_memory+sign_ext+mutable_globals+nontrapping_fptoint+multivalue";
+const PROFILES = [
+  // a program without Python: wasm32-freestanding, no libc
+  ["--target=wasm32-freestanding", "-O2", FEATURES, "-c"],
+  ["--target=wasm32-freestanding", FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,--strip-all", "-Wl,-z,stack-size=32768"],
+  // with Python tasks: wasm32-wasi, wasi-libc
+  ["--target=wasm32-wasi", "-Os", "-g", "-Wno-invalid-noreturn", "-c"],
+  ["--target=wasm32-wasi", "-lc", "-mexec-model=reactor", "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,-z,stack-size=262144"],
+  // with Python tasks, --wasm-eh: setjmp/longjmp (how Python's VM raises) as wasm exceptions
+  // (wasm_eh.rs's EH_CFLAGS and EH_WASM_STACK)
+  ["--target=wasm32-wasi", "-Os", "-g", "-Wno-invalid-noreturn", "-mexception-handling", "-mllvm", "-wasm-enable-sjlj", "-c"],
+  ["--target=wasm32-wasi", "-lc", "-mexec-model=reactor", "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,-z,stack-size=32768"],
+];
+
+const lib = join(dirname(zig), "lib");
+const work = join(out, "work");
+rmSync(work, { recursive: true, force: true });
+mkdirSync(work);
+writeFileSync(join(work, "in.c"), "int f(void) { return 0; }\n");
+writeFileSync(join(work, "obj.o"), "");
+mkdirSync(join(out, "rt"), { recursive: true });
+
+// The command zig prints for `args` (-### writes it to stderr), as argv.
+function zigCommand(args, tool) {
+  const said = spawnSync(zig, ["cc", ...args, "-###"], { cwd: work, encoding: "utf8" }).stderr + "";
+  const line = said.split("\n").find((l) => (tool === "cc1" ? l.includes('"-cc1"') : l.startsWith("wasm-ld ")));
+  if (!line) throw new Error(`zig cc ${args.join(" ")} -### printed no ${tool} command:\n${said}`);
+  return tool === "cc1"
+    ? [...line.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, "$1"))
+    : line.split(" ");
+}
+
+const rt = new Map();
+const profiles = PROFILES.map((profile) => {
+  const link = !profile.includes("-c");
+  let cmd;
+  if (link) {
+    cmd = zigCommand([...profile, "-o", "out.wasm", "obj.o"], "wasm-ld").map((a) => {
+      if (a === "obj.o") return "@OBJS@";
+      if (a === "out.wasm") return "@OUT@";
+      // a runtime file in zig's cache: built in, at /zig/rt
+      if (a.startsWith("/") && existsSync(a) && !a.startsWith(work)) {
+        const name = basename(a);
+        if (rt.has(name) && rt.get(name) !== a) throw new Error(`two runtime files named ${name}`);
+        rt.set(name, a);
+        return `/zig/rt/${name}`;
+      }
+      return a;
+    });
+  } else {
+    const argv = zigCommand([...profile, "-isystem", "/@SYS@", "-D@DI@", "in.c", "-o", "out.o"], "cc1");
+    cmd = [];
+    for (let i = argv.indexOf("-cc1") + 1; i < argv.length; i++) {
+      const a = argv[i];
+      if (a === "-isystem" && argv[i + 1] === "/@SYS@") { cmd.push("@SYS@"); i++; continue; }
+      if (a === "-D" && argv[i + 1] === "@DI@") { cmd.push("@DI@"); i++; continue; }
+      if (a === "in.c") cmd.push(argv[i - 1] === "-main-file-name" ? "@MAIN@" : "@IN@");
+      else if (a === "out.o") cmd.push("@OUT@");
+      else if (a.endsWith("=" + work)) cmd.push(a.slice(0, -work.length) + "@CWD@");
+      else if (a.startsWith(lib + "/")) cmd.push("/zig/lib/" + a.slice(lib.length + 1));
+      else if (a.startsWith(dirname(dirname(zig)) + "/")) cmd.push("/zig/" + a.slice(dirname(dirname(zig)).length + 1));
+      else cmd.push(a);
+    }
+    for (const slot of ["@SYS@", "@DI@", "@IN@", "@OUT@"])
+      if (!cmd.includes(slot)) throw new Error(`no ${slot} in zig's cc1 for ${profile.join(" ")}`);
+  }
+  if (cmd.some((a) => a.includes(work) || a.includes(lib))) throw new Error(`a path of this machine is left in ${cmd.join(" ")}`);
+  return { key: profile.join(" "), link, cmd };
+});
+
+for (const [name, path] of rt) copyFileSync(path, join(out, "rt", name));
+rmSync(work, { recursive: true });
+
+const c = (s) => JSON.stringify(s);
+writeFileSync(
+  join(out, "cc.inc"),
+  "// generated by gen-cc.mjs from `zig cc -###`\n" +
+    profiles.map((p, i) => `static const char *const cmd${i}[] = {\n${p.cmd.map((a) => "  " + c(a) + ",").join("\n")}\n};`).join("\n") +
+    "\nconst Profile profiles[] = {\n" +
+    profiles.map((p, i) => `  {${c(p.key)}, ${p.link}, cmd${i}, ${p.cmd.length}},`).join("\n") +
+    "\n};\n",
+);
+console.log(`cc: ${profiles.length} profiles, runtime ${[...rt.keys()].join(" ")}`);

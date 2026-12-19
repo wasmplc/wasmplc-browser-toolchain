@@ -1,4 +1,4 @@
-// Checkers stay on the visitor's machine: kept in the browser's Cache
+// Checkers stay in the browser: kept in its Cache
 // Storage, a checker is downloaded once, on first use of its language, and
 // again only when a new version ships. A checker's file name carries its
 // content hash (`name-<hash>.wasm`), so one name is one version and a kept

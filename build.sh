@@ -1,14 +1,26 @@
 #!/bin/sh
-# Builds every checker at the commits in pins.json into dist/:
+# Builds the checkers and the build in the browser at the commits in
+# pins.json into dist/:
 #   dist/<name>-<hash>.wasm   each checker, its identity inside
-#   dist/manifest.json        {checkers: {name: {file, size, sha256, identity}}}
+#   dist/<name>-<hash>.wasm|.pack  the build in the browser (js/src/build.js):
+#                             wasmplc-build, cc, iecf, mpy-cross, and the
+#                             files they read - sysroot (zig's headers and C
+#                             runtime), sources (the C a build compiles
+#                             beside a program), objects (the Python VM and
+#                             libm, compiled: tools/prebuild.mjs)
+#   dist/manifest.json        {checkers: {name: {file, size, sha256, identity}},
+#                              build: {files: {name: {file, size, sha256}}, identity}}
 #
-#   IECF_DIR  the iecf checkout (default ../iecf)
-#   MPY_DIR   the MicroPython checkout (default ../micropython)
-#   LLVM_DIR  the llvm-project checkout (default ../llvm-project)
-#   ZIG       the pinned zig (default: wasmplc-server's dist/zig-<version>-host)
+#   IECF_DIR    the iecf checkout (default ../iecf)
+#   MPY_DIR     the MicroPython checkout (default ../micropython)
+#   LLVM_DIR    the llvm-project checkout (default ../llvm-project)
+#   SERVER_DIR  the wasmplc-server checkout (default ../wasmplc-server)
+#   CORE_DIR    the wasmplc-core checkout (default ../wasmplc-core)
+#   ZIG         the pinned zig (default: wasmplc-server's dist/zig-<version>-host)
 # Each checkout must be at its pinned commit with nothing uncommitted; the
 # llvm-project checkout may carry clang/wasi.patch, which clang/build.sh applies.
+# UNPINNED=1 builds from the checkouts as they are (for development: a
+# dist/ to publish is built at the pins).
 set -e
 command -v cargo >/dev/null || PATH=$HOME/.cargo/bin:$PATH
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -17,10 +29,13 @@ pin() { node -e "console.log(require('./pins.json')$1)"; }
 IECF_DIR=$(cd "${IECF_DIR:-../iecf}" && pwd)
 MPY_DIR=$(cd "${MPY_DIR:-../micropython}" && pwd)
 LLVM_DIR=$(cd "${LLVM_DIR:-../llvm-project}" && pwd)
+SERVER_DIR=$(cd "${SERVER_DIR:-../wasmplc-server}" && pwd)
+CORE_DIR=$(cd "${CORE_DIR:-../wasmplc-core}" && pwd)
 ZIG=${ZIG:-$(cd .. && pwd)/wasmplc-server/dist/zig-$(pin .zig.version)-host/ziglang/zig}
 export MPY_DIR LLVM_DIR ZIG
 
 at_pin() { # name dir revision [patch]
+  [ "$UNPINNED" = 1 ] && { echo "$1: $2 as it is (UNPINNED=1)"; return; }
   head=$(git -C "$2" rev-parse HEAD)
   [ "$head" = "$3" ] || { echo "$1: $2 is at $head, pins.json says $3"; exit 1; }
   changed=$(git -C "$2" status --porcelain --untracked-files=no | cut -c4-)
@@ -32,6 +47,8 @@ at_pin() { # name dir revision [patch]
 at_pin iecf "$IECF_DIR" "$(pin .iecf.revision)"
 at_pin micropython "$MPY_DIR" "$(pin .micropython.revision)"
 at_pin llvm "$LLVM_DIR" "$(pin .llvm.revision)" "$HERE/clang/wasi.patch"
+at_pin wasmplc-server "$SERVER_DIR" "$(pin '["wasmplc-server"].revision')"
+at_pin wasmplc-core "$CORE_DIR" "$(pin '["wasmplc-core"].revision')"
 [ "$("$ZIG" version)" = "$(pin .zig.version)" ] || { echo "zig: $ZIG is $("$ZIG" version), pins.json says $(pin .zig.version)"; exit 1; }
 
 B=$HERE/target/checkers
@@ -64,5 +81,42 @@ for name in iecf micropython c cpp; do
   sep=","
 done
 echo '}}' >> "$B/manifest.json"
-node -e "const m=require('$B/manifest.json'); require('fs').writeFileSync('dist/manifest.json', JSON.stringify(m, null, 2)+'\n');
-  for (const [n,c] of Object.entries(m.checkers)) console.log(n.padEnd(12), String(c.size).padStart(9), 'bytes ', c.file, JSON.stringify(c.identity))"
+
+# The build in the browser: wasmplc-build and iecf for WASI, from their
+# checkouts; mpy-cross and cc from the checkers' builds; the packs; then the
+# builds run here once (tools/prebuild.mjs), which also tests them.
+T=$B/build
+mkdir -p "$T"
+(cd "$SERVER_DIR/toolchain" && cargo build --quiet --locked --release --target wasm32-wasip1 --bin wasmplc-build)
+cp "$SERVER_DIR/target/wasm32-wasip1/release/wasmplc-build.wasm" "$T/"
+(cd "$IECF_DIR" && cargo build --quiet --locked --release --target wasm32-wasip1 -p iecf-cli)
+cp "$IECF_DIR/target/wasm32-wasip1/release/iecf.wasm" "$T/"
+cp "$B/micropython/mpy-cross.wasm" "$B/cpp/cc.wasm" "$T/"
+node tools/pack.mjs "$T/sysroot.pack" --sysroot "$(dirname "$ZIG")/lib" "$B/cpp/rt"
+node tools/pack.mjs "$T/sources.pack" --sources "$SERVER_DIR" "$CORE_DIR"
+node tools/prebuild.mjs "$T"
+# In dist/ by content: iecf's as iecf-cli, beside iecf's checker.
+: > "$B/build-files"
+for f in wasmplc-build.wasm cc.wasm iecf.wasm mpy-cross.wasm sysroot.pack sources.pack objects.pack; do
+  sha=$(sha256sum "$T/$f" | cut -d' ' -f1)
+  stem=${f%.*}
+  [ "$stem" = iecf ] && stem=iecf-cli
+  file=$stem-$(echo "$sha" | cut -c1-12).${f##*.}
+  cp "$T/$f" "dist/$file"
+  echo "${f%.*} $file $sha" >> "$B/build-files"
+done
+node --input-type=module -e "
+  import { readFileSync, statSync, writeFileSync } from 'node:fs';
+  const m = JSON.parse(readFileSync('$B/manifest.json', 'utf8'));
+  const files = {};
+  for (const line of readFileSync('$B/build-files', 'utf8').trim().split('\n')) {
+    const [name, file, sha256] = line.split(' ');
+    files[name] = { file, size: statSync('dist/' + file).size, sha256 };
+  }
+  const pins = JSON.parse(readFileSync('pins.json', 'utf8'));
+  m.build = { files, identity: { cc: { compiler: 'zig', version: pins.zig.version }, compiler: m.checkers.iecf.identity,
+    micropython: pins.micropython.revision, 'wasmplc-server': '$(git -C "$SERVER_DIR" rev-parse HEAD)' } };
+  writeFileSync('dist/manifest.json', JSON.stringify(m, null, 2) + '\n');
+  for (const [n, c] of [...Object.entries(m.checkers), ...Object.entries(files)])
+    console.log(n.padEnd(14), String(c.size).padStart(9), 'bytes ', c.file, c.identity ? JSON.stringify(c.identity) : '');
+"

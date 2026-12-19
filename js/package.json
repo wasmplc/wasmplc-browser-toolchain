@@ -1,18 +1,26 @@
 {
   "name": "@wasmplc/browser-toolchain",
   "version": "0.1.0",
-  "description": "WasmPLC's toolchain in the browser: load, cache and match its checkers to the server, check",
+  "description": "Compilers and checkers built to WebAssembly, for the browser: checkers for Structured Text, MicroPython, C and C++, and a build of Structured Text and MicroPython programs",
   "type": "module",
   "license": "Apache-2.0 OR MIT",
   "exports": {
-    ".": { "types": "./index.d.ts", "default": "./src/index.js" },
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./src/index.js"
+    },
     "./iecf": "./src/iecf.js",
     "./micropython": "./src/micropython.js",
     "./c": "./src/c.js",
     "./cpp": "./src/cpp.js",
     "./wasi": "./src/wasi.js",
     "./identity": "./src/identity.js",
-    "./cache": "./src/cache.js"
+    "./cache": "./src/cache.js",
+    "./build": "./src/build.js",
+    "./wasm-opt": "./src/wasm-opt.js"
   },
-  "files": ["src", "index.d.ts"]
+  "files": [
+    "src",
+    "index.d.ts"
+  ]
 }

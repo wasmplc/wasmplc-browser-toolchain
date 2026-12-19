@@ -14,5 +14,11 @@
   },
   "wasi-sdk": {
     "version": "29.0"
+  },
+  "wasmplc-server": {
+    "revision": "aab28f22b28b05b3d9ee1e5e8d0ab0f58bf00c91"
+  },
+  "wasmplc-core": {
+    "revision": "f723a2dea99aece57f11254cdfe8ed8744255fde"
   }
 }

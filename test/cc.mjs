@@ -1,0 +1,173 @@
+// The browser's `zig cc` (clang/cc.wasm) against the pinned zig itself:
+// for each profile, files compiled and linked both ways must give the same
+// bytes. The sources are a C file of each kind wasmplc-build compiles: the
+// MicroPython VM's (wasm32-wasi, -Os -g) and a freestanding one (-O2).
+//
+//   ZIG=<pinned zig> node test/cc.mjs <cc.wasm> <rt dir> [MPY embed dir]
+import { readFileSync, readdirSync, statSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+import { runWasi } from "../js/src/wasi.js";
+
+const [ccPath, rtDir, embed = join(import.meta.dirname, "../../wasmplc-server/toolchain/mpy/micropython_embed")] = process.argv.slice(2);
+const zig = process.env.ZIG;
+if (!zig) throw new Error("ZIG=<the pinned zig>");
+const lib = join(dirname(zig), "lib");
+const cc = new WebAssembly.Module(readFileSync(ccPath));
+const FEATURES = "-mcpu=mvp+bulk_memory+sign_ext+mutable_globals+nontrapping_fptoint+multivalue";
+
+// Every file under dir, keyed under prefix.
+function tree(dir, prefix, into = {}) {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) tree(p, `${prefix}/${name}`, into);
+    else into[`${prefix}/${name}`] = readFileSync(p);
+  }
+  return into;
+}
+const zigFiles = {};
+for (const d of ["include", "libc/include/wasm-wasi-musl", "libc/include/generic-musl"]) tree(join(lib, d), `zig/lib/${d}`, zigFiles);
+for (const name of readdirSync(rtDir)) zigFiles[`zig/rt/${name}`] = readFileSync(join(rtDir, name));
+
+const work = mkdtempSync(join(tmpdir(), "cc-test-"));
+let failed = 0;
+const say = (ok, what, extra = "") => {
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"}  ${what}${extra ? "  " + extra : ""}`);
+};
+
+// The same `zig cc` call both ways, in `work` (real) and at "/" (cc.wasm,
+// given the same files at the same relative paths).
+function both(args, files, output) {
+  for (const [p, data] of Object.entries(files)) {
+    const real = join(work, p);
+    execFileSync("mkdir", ["-p", dirname(real)]);
+    writeFileSync(real, data);
+  }
+  const t0 = performance.now();
+  // cc.wasm compiles at "/": so does zig here, as the objects name it.
+  const at = args.includes("-c") ? ["-fdebug-compilation-dir=/", "-fcoverage-compilation-dir=/"] : [];
+  execFileSync(zig, ["cc", ...args, ...at], { cwd: work, stdio: ["ignore", "ignore", "inherit"] });
+  const tZig = performance.now() - t0;
+  const t1 = performance.now();
+  const r = runWasi(cc, args, { ...zigFiles, ...files }, { root: true });
+  const tCc = performance.now() - t1;
+  const mine = r.out[output];
+  if (process.env.KEEP && mine) writeFileSync(join(work, output + ".mine"), mine);
+  return { theirs: readFileSync(join(work, output)), mine, r, ms: `zig ${tZig.toFixed(0)} ms, cc.wasm ${tCc.toFixed(0)} ms` };
+}
+
+// A wasm file without its DWARF sections (.debug_*, and an object's
+// relocations for them): they name where zig's headers are, which is not the
+// same here and in cc.wasm.
+function withoutDwarf(bytes) {
+  const b = Buffer.from(bytes);
+  const parts = [b.subarray(0, 8)];
+  let at = 8;
+  const leb = () => {
+    let v = 0, shift = 0, byte;
+    do { byte = b[at++]; v |= (byte & 0x7f) << shift; shift += 7; } while (byte & 0x80);
+    return v >>> 0;
+  };
+  while (at < b.length) {
+    const start = at;
+    const id = b[at++];
+    const size = leb();
+    const body = at;
+    at = body + size;
+    if (id === 0) {
+      const p = at; at = body;
+      const n = leb();
+      const name = b.toString("utf8", at, at + n);
+      at = p;
+      if (name.startsWith(".debug") || name.startsWith("reloc..debug")) continue;
+    }
+    parts.push(b.subarray(start, at));
+  }
+  return Buffer.concat(parts);
+}
+const same = (a, b) => a && b && Buffer.compare(withoutDwarf(a), withoutDwarf(b)) === 0;
+
+// ---- freestanding (a program without Python) ----
+const st = `
+static const char text[] = "counter";
+int counter, limit = 10;
+unsigned long long t;
+__attribute__((export_name("scan"))) void scan(void) {
+  if (++counter >= limit) counter = 0;
+  t += counter * 3ull;
+  for (int i = 0; i < (int)sizeof text; i++) t ^= text[i];
+}
+`;
+{
+  const r = both(["--target=wasm32-freestanding", "-O2", FEATURES, "-c", "-Iinc", "-DLIMIT=3", "prog.c", "-o", "prog.o"], { "prog.c": st, "inc/x.h": "" }, "prog.o");
+  say(same(r.theirs, r.mine), "freestanding compile, the same object", r.ms + (r.r.code ? `\n${r.r.stderr}` : ""));
+  const l = both([`--target=wasm32-freestanding`, FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,--strip-all", "-Wl,-z,stack-size=32768", "-o", "prog.wasm", "prog.o"], { "prog.o": r.theirs }, "prog.wasm");
+  say(same(l.theirs, l.mine), "freestanding link, the same program", l.ms + (l.r.code ? `\n${l.r.stderr}` : ""));
+}
+
+// ---- wasm32-wasi (the MicroPython VM) ----
+{
+  const mpy = join(import.meta.dirname, "../../wasmplc-server/toolchain/mpy");
+  const files = {};
+  for (const [k, v] of Object.entries(tree(embed, "embed"))) if (k.endsWith(".h")) files[k] = v;
+  for (const name of readdirSync(mpy)) if (name.endsWith(".h")) files[`mpy/${name}`] = readFileSync(join(mpy, name));
+  const objects = {};
+  for (const src of ["py/vm.c", "py/objstr.c", "py/gc.c"]) {
+    files[`embed/${src}`] = readFileSync(join(embed, src));
+    const o = src.replace(/\//g, "_").replace(/\.c$/, ".o");
+    const r = both(["--target=wasm32-wasi", "-Os", "-g", "-DNDEBUG", "-Wno-invalid-noreturn", "-DWASMPLC_HAS_PY", "-c", "-Impy", "-Iembed", "-Iembed/port", `embed/${src}`, "-o", o], files, o);
+    say(same(r.theirs, r.mine), `wasi compile ${src}, the same object`, r.ms + (r.r.code ? `\n${r.r.stderr.slice(0, 2000)}` : ""));
+    objects[o] = r.theirs;
+  }
+  const glue = `int wasmplc_glue(void) { return 1; }\n`;
+  const g = both(["--target=wasm32-wasi", "-Os", "-g", "-Wno-invalid-noreturn", "-c", "glue.c", "-o", "glue.o"], { "glue.c": glue }, "glue.o");
+  const l = both(["--target=wasm32-wasi", "-lc", "-mexec-model=reactor", "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,-z,stack-size=262144", "-o", "py.wasm", "glue.o"], { "glue.o": g.theirs }, "py.wasm");
+  say(same(l.theirs, l.mine), "wasi link with wasi-libc, the same program", l.ms + (l.r.code ? `\n${l.r.stderr}` : ""));
+}
+
+// ---- wasm32-wasi, --wasm-eh (setjmp/longjmp as wasm exceptions) ----
+// A longjmp out of a recursion, with the runtime a --wasm-eh build links
+// (wasmplc-server's mpy/eh); the linked program must also give its answer.
+{
+  const eh = join(import.meta.dirname, "../../wasmplc-server/toolchain/mpy/eh");
+  const files = {
+    "eh/setjmp.h": readFileSync(join(eh, "setjmp.h")),
+    "wasm_eh_sjlj.c": readFileSync(join(eh, "wasm_eh_sjlj.c")),
+    "sjlj.c": `#include "setjmp.h"
+static jmp_buf top;
+static int depth;
+static void inner(int n) { if (n > 3) longjmp(top, n); inner(n + 1); depth = n; }
+__attribute__((export_name("run"))) int run(void) {
+  int r = setjmp(top);
+  if (r == 0) inner(0);
+  return r + depth;
+}
+`,
+  };
+  const flags = ["--target=wasm32-wasi", "-Os", "-g", "-Wno-invalid-noreturn", "-mexception-handling", "-mllvm", "-wasm-enable-sjlj", "-c", "-Ieh"];
+  const objects = {};
+  for (const c of ["sjlj.c", "wasm_eh_sjlj.c"]) {
+    const o = c.replace(/\.c$/, ".o");
+    const r = both([...flags, c, "-o", o], files, o);
+    say(same(r.theirs, r.mine), `--wasm-eh compile ${c}, the same object`, r.ms + (r.r.code ? `\n${r.r.stderr.slice(0, 2000)}` : ""));
+    objects[o] = r.theirs;
+  }
+  const l = both(["--target=wasm32-wasi", "-lc", "-mexec-model=reactor", "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,-z,stack-size=32768", "-o", "sjlj.wasm", ...Object.keys(objects)], objects, "sjlj.wasm");
+  say(same(l.theirs, l.mine), "--wasm-eh link, the same program", l.ms + (l.r.code ? `\n${l.r.stderr}` : ""));
+  if (l.mine) {
+    const wasi = new Proxy({}, { get: () => () => 0 });
+    const got = new WebAssembly.Instance(new WebAssembly.Module(l.mine), { wasi_snapshot_preview1: wasi }).exports.run();
+    say(got === 4, "--wasm-eh program: longjmp lands in setjmp", `run() = ${got}`);
+  }
+}
+
+// ---- refused ----
+{
+  const r = runWasi(cc, ["--target=wasm32-wasi", "-O3", "-c", "a.c", "-o", "a.o"], { "a.c": "" }, { root: true });
+  say(r.code === 2 && /no zig command/.test(r.stderr), "a call no profile has is refused", r.stderr.trim());
+}
+if (!process.env.KEEP) rmSync(work, { recursive: true }); else console.log(work);
+console.log(failed ? `\n${failed} failed` : "\ncc.wasm agrees with zig cc");
+process.exit(failed ? 1 : 0);

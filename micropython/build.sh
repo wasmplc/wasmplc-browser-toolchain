@@ -6,13 +6,14 @@
 # error (file, line, message) on stderr.
 #
 #   micropython/build.sh OUT     -> OUT/checker.wasm, OUT/identity.json,
+#                                   OUT/mpy-cross.wasm (the whole mpy-cross,
+#                                   for the build in the browser),
 #                                   OUT/native/mpy-cross (the build's tool,
 #                                   for the tests)
 #   MPY_DIR  the MicroPython checkout, at the pinned commit (read only)
 #   ZIG      the pinned zig
 #
-# Left out of the build's mpy-cross, as nothing a WasmPLC program runs
-# needs them: the native-code emitters (x64, x86, ARM, Xtensa, RISC-V, for
+# Left out of mpy-cross, as no program built here runs native code: the native-code emitters (x64, x86, ARM, Xtensa, RISC-V, for
 # @micropython.native and @micropython.viper, which therefore stay errors)
 # and the .mpy writer. Both take 416 KB to 166 KB.
 #
@@ -52,6 +53,24 @@ wait
 "$ZIG" cc $FLAGS "$OUT"/obj/*.o -o "$OUT/checker.wasm" -Wl,--gc-sections -Wl,--strip-all -lm
 if command -v wasm-opt >/dev/null; then
   wasm-opt -Oz --all-features "$OUT/checker.wasm" -o "$OUT/checker.wasm"
+fi
+
+# The whole mpy-cross, for the build in the browser (js/src/build.js): its
+# own main.c and configuration, every emitter and the .mpy writer, with the
+# checker's two choices above. WASI is none of the systems mpy-cross
+# writes files on by default: MICROPY_PERSISTENT_CODE_SAVE_FILE says it does.
+mkdir -p "$OUT/full"
+FULL="$FLAGS -std=gnu99 -DNDEBUG -DMICROPY_PERSISTENT_CODE_SAVE_FILE=1 -Wno-everything -I$MPY_DIR/mpy-cross -I$OUT/native -I$MPY_DIR"
+for o in "$OUT"/native/py/*.o; do
+  n=$(basename "${o%.o}")
+  "$ZIG" cc $FULL -c "$MPY_DIR/py/$n.c" -o "$OUT/full/$n.o" &
+done
+wait
+"$ZIG" cc $FULL -c "$MPY_DIR/mpy-cross/main.c" -o "$OUT/full/main.o"
+cp "$OUT/obj/gccollect_wasm.o" "$OUT/obj/c_longjmp_tag.o" "$OUT/full/"
+"$ZIG" cc $FLAGS "$OUT"/full/*.o -o "$OUT/mpy-cross.wasm" -Wl,--strip-all -lm
+if command -v wasm-opt >/dev/null; then
+  wasm-opt -Oz --all-features "$OUT/mpy-cross.wasm" -o "$OUT/mpy-cross.wasm"
 fi
 
 # The compiler it is: MicroPython's version and commit, as the build's

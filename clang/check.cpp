@@ -7,7 +7,7 @@
 //
 //   check [-D/-I/-std options] file.cpp
 //
-// The standard headers a PLC program may include (headers.txt) are built in
+// The standard headers it carries (headers.txt) are built in
 // and served from memory under /zig/lib, where zig keeps them, so the
 // checker needs no files besides the program's own.
 #include "clang/Basic/Diagnostic.h"

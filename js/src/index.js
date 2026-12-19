@@ -1,11 +1,11 @@
-// WasmPLC's checkers in the browser: one per language, each the compiler
-// the build uses (or, for C and C++, the front ends inside the build's zig), built to
-// WebAssembly and kept on the visitor's machine.
+// Checkers in the browser: one per language, each the compiler itself (or,
+// for C and C++, the front ends inside the pinned zig), built to
+// WebAssembly and kept in the browser's Cache Storage.
 //
 //   import { loadChecker } from "@wasmplc/browser-toolchain";
 //   const manifest = await (await fetch("/checkers/manifest.json")).json();
 //   const checker = await loadChecker(manifest, "micropython", { base: "/checkers/", server });
-//   checker?.check({ "main.py": text });   // -> diagnostics, or null when it does not match the server
+//   checker?.check({ "main.py": text });   // -> diagnostics; checker is null when it does not match `server`
 import { cachedResponse } from "./cache.js";
 import { identityOf, sameCompiler } from "./identity.js";
 import { load as loadIecf } from "./iecf.js";
@@ -18,9 +18,9 @@ export { cachedResponse, identityOf, sameCompiler, runWasi, loadIecf, checkMicro
 
 /**
  * Loads a checker named in a manifest (build.sh's dist/manifest.json),
- * through the cache. With `server` (the server's `{compiler, version,
- * commit?}` for that language) it returns null unless the checker's own
- * identity matches: the build is then the only judge.
+ * through the cache. With `server` (the `{compiler, version, commit?}` of
+ * the toolchain the checker should correspond to) it returns null unless
+ * the checker's own identity matches.
  * @param {{ checkers: Record<string, { file: string }> }} manifest
  * @param {"iecf" | "micropython" | "c" | "cpp"} name
  * @param {{ base?: string, server?: { compiler: string, version: string, commit?: string } }} [how]

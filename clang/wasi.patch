@@ -10,8 +10,10 @@ WASI/WebAssembly. This patch introduces conditionals of the form
 the use of the WASI platform. In addition, it introduces a `HAVE_SETJMP`
 feature test macro because the WASI platform can have or lack support
 for this feature depending on compiler options.
-(LLVM 22.1.0 patch from YoWASP, applied to 22.1.8, less libc++, lld and the
-interpreter, which the checker doesn't build.)
+(LLVM 22.1.0 patch from YoWASP, applied to 22.1.8, less libc++ and the
+interpreter, which neither the checker nor cc builds. One fix besides:
+SafelyCloseFileDescriptor on WASI returns an error only when close fails,
+not whatever errno an earlier call left.)
 ---
 diff --git a/clang/include/clang/Support/Compiler.h b/clang/include/clang/Support/Compiler.h
 index e1ae3eda4..477d1045b 100644
@@ -39,6 +41,19 @@ index eb3f9cbea..1c37da481 100644
        getpid();
  #else
        0;
+diff --git a/lld/Common/Filesystem.cpp b/lld/Common/Filesystem.cpp
+index c2d364419..c2c97c482 100644
+--- a/lld/Common/Filesystem.cpp
++++ b/lld/Common/Filesystem.cpp
+@@ -75,7 +75,7 @@ void lld::unlinkAsync(StringRef path) {
+       sys::fs::remove(tmpName);
+   }
+   sys::fs::remove(path);
+-#else
++#elif !defined(__wasi__)
+   if (parallel::strategy.ThreadsRequested == 1)
+     return;
+ 
 diff --git a/llvm/cmake/config-ix.cmake b/llvm/cmake/config-ix.cmake
 index ed2bfa6df..34d7ab8d9 100644
 --- a/llvm/cmake/config-ix.cmake
@@ -505,7 +520,7 @@ index fc71ca46d..d1c57e324 100644
      return false;
  
 diff --git a/llvm/lib/Support/Unix/Process.inc b/llvm/lib/Support/Unix/Process.inc
-index c6e79af44..1e6cb5f26 100644
+index c6e79af44..80156ddb9 100644
 --- a/llvm/lib/Support/Unix/Process.inc
 +++ b/llvm/lib/Support/Unix/Process.inc
 @@ -19,9 +19,11 @@
@@ -559,7 +574,7 @@ index c6e79af44..1e6cb5f26 100644
  
  #if defined(HAVE_MACH_MACH_H) && !defined(__GNU__)
    // Disable crash reporting on Mac OS X 10.0-10.4
-@@ -245,13 +254,21 @@ std::error_code Process::FixupStandardFileDescriptors() {
+@@ -245,13 +254,22 @@ std::error_code Process::FixupStandardFileDescriptors() {
  
      if (NullFD == StandardFD)
        FDC.keepOpen();
@@ -575,13 +590,14 @@ index c6e79af44..1e6cb5f26 100644
  
  std::error_code Process::SafelyCloseFileDescriptor(int FD) {
 +#if defined(__wasi__)
-+  ::close(FD);
-+  return errnoAsErrorCode();
++  if (::close(FD) < 0)
++    return errnoAsErrorCode();
++  return std::error_code();
 +#else
    // Create a signal set filled with *all* signals.
    sigset_t FullSet, SavedSet;
    if (sigfillset(&FullSet) < 0 || sigfillset(&SavedSet) < 0)
-@@ -284,6 +301,7 @@ std::error_code Process::SafelyCloseFileDescriptor(int FD) {
+@@ -284,6 +302,7 @@ std::error_code Process::SafelyCloseFileDescriptor(int FD) {
    if (ErrnoFromClose)
      return std::error_code(ErrnoFromClose, std::generic_category());
    return std::error_code(EC, std::generic_category());
@@ -589,7 +605,7 @@ index c6e79af44..1e6cb5f26 100644
  }
  
  bool Process::StandardInIsUserInput() {
-@@ -320,7 +338,7 @@ static unsigned getColumns(int FileID) {
+@@ -320,7 +339,7 @@ static unsigned getColumns(int FileID) {
    // instead if it isn't available.
    unsigned Columns = 0;
  

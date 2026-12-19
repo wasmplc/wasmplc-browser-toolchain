@@ -1,4 +1,4 @@
-# The standard headers a PLC program may include: header-only parts of
+# The standard headers the checker carries: header-only parts of
 # libc++ that need no allocation, exceptions or RTTI. Built into the checker
 # with everything they include.
 array

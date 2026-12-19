@@ -1,0 +1,80 @@
+// A pack: many files in one, for the build in the browser to put in its file
+// system at once (js/src/build.js's addPack). The layout:
+//   "WPK1"  u32 n (little-endian)  n bytes of JSON: [[path, size], ...]
+//   the files' bytes, one after another, in the index's order
+//
+//   node tools/pack.mjs <out.pack> <dir in the pack>=<directory on disk> ...
+//   node tools/pack.mjs <out.pack> --sysroot <zig lib dir> <rt dir>
+//   node tools/pack.mjs <out.pack> --sources <wasmplc-server dir> <wasmplc-core dir>
+//
+// --sysroot: zig's portable C headers (none for another processor) and its
+// C runtime, at /zig/lib and /zig/rt. --sources: the C wasmplc-build
+// compiles beside a program, at /src/wasmplc-server/toolchain and
+// /src/wasmplc-core/modkit - less the Python debugger's own tree, which a
+// build in the browser does not make.
+import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export function pack(files) {
+  const entries = Object.entries(files).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const index = Buffer.from(JSON.stringify(entries.map(([p, d]) => [p, d.length])));
+  const head = Buffer.alloc(8);
+  head.write("WPK1", 0, "latin1");
+  head.writeUInt32LE(index.length, 4);
+  return Buffer.concat([head, index, ...entries.map(([, d]) => Buffer.from(d))]);
+}
+
+// Every file under dir, keyed under prefix; skip(relative path) leaves one out.
+function tree(dir, prefix, skip = () => false, into = {}, rel = "") {
+  for (const name of readdirSync(dir).sort()) {
+    const r = rel ? `${rel}/${name}` : name;
+    if (skip(r)) continue;
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) tree(p, prefix, skip, into, r);
+    else into[`${prefix}/${r}`] = readFileSync(p);
+  }
+  return into;
+}
+
+// clang's headers for one processor or another, and for GPUs and OpenMP:
+// a WebAssembly build includes none of them.
+const FOREIGN = /intrin|avx|sse|amx|arm|altivec|htm|hexagon|riscv|sifive|msa|lasx|lsx|loongson|s390|vec|mma|x86|cet|cldemote|keylocker|ppc|cuda|hip|opencl|openmp|nvptx|spir|cpuid|mm3dnow|mm_malloc|amo\.h|ptrauth|module\.modulemap|^llvm_libc/;
+
+function sysroot(zigLib, rt) {
+  return {
+    ...tree(join(zigLib, "include"), "zig/lib/include", (r) => r.includes("/") ? true : FOREIGN.test(r)),
+    ...tree(join(zigLib, "libc/include/wasm-wasi-musl"), "zig/lib/libc/include/wasm-wasi-musl"),
+    ...tree(join(zigLib, "libc/include/generic-musl"), "zig/lib/libc/include/generic-musl"),
+    ...tree(rt, "zig/rt"),
+  };
+}
+
+function sources(server, core) {
+  const toolchain = join(server, "toolchain");
+  const own = {};
+  for (const name of readdirSync(toolchain).sort())
+    if (/\.[ch]$/.test(name)) own[`src/wasmplc-server/toolchain/${name}`] = readFileSync(join(toolchain, name));
+  return {
+    ...own,
+    ...tree(join(toolchain, "mpy"), "src/wasmplc-server/toolchain/mpy", (r) => r === "build-embed" || r === "debug"),
+    ...tree(join(core, "modkit/libm"), "src/wasmplc-core/modkit/libm"),
+    ...tree(join(core, "modkit/printf"), "src/wasmplc-core/modkit/printf"),
+  };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const [out, ...rest] = process.argv.slice(2);
+  let files;
+  if (rest[0] === "--sysroot") files = sysroot(rest[1], rest[2]);
+  else if (rest[0] === "--sources") files = sources(rest[1], rest[2]);
+  else {
+    files = {};
+    for (const arg of rest) {
+      const [at, dir] = arg.split("=");
+      tree(dir, at, () => false, files);
+    }
+  }
+  const bytes = pack(files);
+  writeFileSync(out, bytes);
+  console.log(`${out}: ${Object.keys(files).length} files, ${bytes.length} bytes`);
+}
