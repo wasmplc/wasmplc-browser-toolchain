@@ -1,0 +1,14 @@
+[workspace]
+members = ["iecf"]
+# the iecf checkout (build.sh links it): its own workspace
+exclude = [".iecf"]
+resolver = "3"
+
+# Every checker is downloaded by the browser, so built for size.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

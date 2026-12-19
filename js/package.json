@@ -1,0 +1,17 @@
+{
+  "name": "@wasmplc/live-check",
+  "version": "0.1.0",
+  "description": "WasmPLC's in-browser checkers: load, cache, match to the server, check",
+  "type": "module",
+  "license": "Apache-2.0 OR MIT",
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./src/index.js" },
+    "./iecf": "./src/iecf.js",
+    "./micropython": "./src/micropython.js",
+    "./c": "./src/c.js",
+    "./wasi": "./src/wasi.js",
+    "./identity": "./src/identity.js",
+    "./cache": "./src/cache.js"
+  },
+  "files": ["src", "index.d.ts"]
+}

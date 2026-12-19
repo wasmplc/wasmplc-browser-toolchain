@@ -1,0 +1,6 @@
+/dist/
+/target/
+/micropython/build/
+/aro/build/
+node_modules/
+/.iecf

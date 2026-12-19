@@ -1,0 +1,26 @@
+[package]
+name = "iecf-checker"
+description = "iecf's check as a WebAssembly checker for the browser"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0 OR MIT"
+rust-version = "1.88"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The iecf checkout: build.sh links .iecf to it (IECF_DIR, ../iecf by
+# default) after checking it is at the commit in pins.json, so the checker
+# reports the commit it was built from.
+iecf-driver = { path = "../.iecf/crates/iecf-driver" }
+
+# Exporting a function under a fixed name (`#[unsafe(no_mangle)]`) counts
+# as unsafe to the compiler, so it is denied and allowed on those exports
+# alone; nothing here dereferences a pointer.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

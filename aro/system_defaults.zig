@@ -1,0 +1,9 @@
+pub const linker = "ld";
+pub const sysroot = "";
+pub const gcc_install_prefix = "";
+pub const cxx_stdlib = "";
+pub const rtlib = "";
+pub const unwindlib = "";
+pub const enable_linker_build_id = false;
+pub const dynamic_linker = "";
+pub const default_rtlib = "";

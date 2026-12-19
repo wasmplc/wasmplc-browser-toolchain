@@ -1,0 +1,62 @@
+#!/bin/sh
+# MicroPython's checker: MicroPython's own compiler (the parser and
+# compiler of mpy-cross, at the commit in pins.json) built to WebAssembly
+# as a checker only. It compiles one file exactly as the build's mpy-cross
+# does and writes nothing: exit 0 when it compiles, 1 with MicroPython's
+# error (file, line, message) on stderr.
+#
+#   micropython/build.sh OUT     -> OUT/checker.wasm, OUT/identity.json,
+#                                   OUT/native/mpy-cross (the build's tool,
+#                                   for the tests)
+#   MPY_DIR  the MicroPython checkout, at the pinned commit (read only)
+#   ZIG      the pinned zig
+#
+# Left out of the build's mpy-cross, as nothing a WasmPLC program runs
+# needs them: the native-code emitters (x64, x86, ARM, Xtensa, RISC-V, for
+# @micropython.native and @micropython.viper, which therefore stay errors)
+# and the .mpy writer. Both take 416 KB to 166 KB.
+#
+# Two choices for a checker that compiles one file per fresh instance:
+# - setjmp/longjmp (MicroPython's exceptions) are Wasm exception handling,
+#   which every current browser runs; c_longjmp_tag.s defines the tag zig's
+#   libc leaves undefined;
+# - the collector never frees (gccollect_wasm.c): a stack scan cannot see
+#   pointers held in Wasm locals, and a program that outgrows the heap is a
+#   clean MemoryError.
+set -e
+HERE=$(cd "$(dirname "$0")" && pwd)
+OUT=$(mkdir -p "$1" && cd "$1" && pwd)
+: "${MPY_DIR:?the MicroPython checkout}" "${ZIG:?the pinned zig}"
+
+# The native mpy-cross first, into OUT: its generated headers (qstrs,
+# version, root pointers) do not depend on the CPU, and its objects name
+# the sources to build.
+make -s -C "$MPY_DIR/mpy-cross" BUILD="$OUT/native" PROG=mpy-cross -j"$(nproc)" >/dev/null
+
+mkdir -p "$OUT/cfg" "$OUT/obj"
+sed -E 's/^#define (MICROPY_EMIT_(X64|X86|THUMB|INLINE_THUMB|ARM|XTENSA|INLINE_XTENSA|XTENSAWIN|RV32|INLINE_RV32|NATIVE_DEBUG)) +\(1\)/#define \1 (0)/' \
+  "$MPY_DIR/mpy-cross/mpconfigport.h" > "$OUT/cfg/mpconfigport.h"
+grep -q '^#define MICROPY_EMIT_X64 (0)' "$OUT/cfg/mpconfigport.h" || { echo "mpconfigport.h changed: the emitters were not switched off"; exit 1; }
+
+FLAGS="-target wasm32-wasi -mcpu=generic+exception_handling -Os -mllvm -wasm-enable-sjlj"
+CFLAGS="$FLAGS -std=gnu99 -DNDEBUG -DMICROPY_PERSISTENT_CODE_SAVE_FILE=1 -fdata-sections -ffunction-sections -Wno-everything
+  -I$OUT/cfg -I$MPY_DIR/mpy-cross -I$OUT/native -I$MPY_DIR"
+for o in "$OUT"/native/py/*.o; do
+  n=$(basename "${o%.o}")
+  "$ZIG" cc $CFLAGS -c "$MPY_DIR/py/$n.c" -o "$OUT/obj/$n.o" &
+done
+wait
+"$ZIG" cc $CFLAGS -c "$HERE/check.c" -o "$OUT/obj/check_main.o"
+"$ZIG" cc $CFLAGS -c "$HERE/gccollect_wasm.c" -o "$OUT/obj/gccollect_wasm.o"
+"$ZIG" cc -target wasm32-wasi -mcpu=generic+exception_handling -c "$HERE/c_longjmp_tag.s" -o "$OUT/obj/c_longjmp_tag.o"
+"$ZIG" cc $FLAGS "$OUT"/obj/*.o -o "$OUT/checker.wasm" -Wl,--gc-sections -Wl,--strip-all -lm
+if command -v wasm-opt >/dev/null; then
+  wasm-opt -Oz --all-features "$OUT/checker.wasm" -o "$OUT/checker.wasm"
+fi
+
+# The compiler it is: MicroPython's version and commit, as the build's
+# `mpy-cross --version` gives them (v1.29.0-preview.673.g06bcfd5b74).
+tag=$(sed -n 's/^#define MICROPY_GIT_TAG "\(.*\)"$/\1/p' "$OUT/native/genhdr/mpversion.h")
+hash=$(sed -n 's/^#define MICROPY_GIT_HASH "\(.*\)"$/\1/p' "$OUT/native/genhdr/mpversion.h")
+version=$(echo "$tag" | sed -E 's/^v//; s/\.g[0-9a-f]+(-dirty)?$//')
+printf '{"compiler":"micropython","version":"%s","commit":"%s"}\n' "$version" "$hash" > "$OUT/identity.json"
