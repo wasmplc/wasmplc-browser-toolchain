@@ -9,12 +9,24 @@ Workbench and the playground on wasmplc.com use them.
 | Structured Text (and LD, FBD, SFC through it) | iecf's check (`iecf/`) | iecf, same version and commit | 1.9 MB |
 | MicroPython | MicroPython's own compiler, check only (`micropython/`) | MicroPython, same commit | 165 KB |
 | C | Aro, the C front end inside zig (`aro/`) | zig, same version | 1.6 MB |
+| C++ | clang's front end, at the LLVM release inside zig (`clang/`) | zig, same version | 21 MB (6.4 MB gzipped) |
 
 Each is a WebAssembly file that checks and produces nothing else; the build
 runs on the engineering server and stays the judge. iecf and MicroPython
-are the compilers the build uses, at the same commit. Aro is the one
-checker that is not: the build compiles C with zig's clang, so on GCC and
-clang extensions the two can rarely disagree.
+are the compilers the build uses, at the same commit. The C++ checker is
+the build's clang (LLVM 22.1.8, as in zig 0.17.1) with zig's own options for
+wasm32-wasi C++ (`-std=c++20`, no exceptions, no RTTI), less the code
+generator, so it reports the build's errors word for word. Aro is the one
+checker that is not the build's compiler: the build compiles C with zig's
+clang, so on GCC and clang extensions the two can rarely disagree.
+
+The C++ checker carries the standard headers a PLC program may include
+(`clang/headers.txt`: `<array>`, `<cstdint>`, `<numeric>`, `<algorithm>`,
+`<span>`, `<type_traits>`, `<cmath>`, `<limits>`, `<optional>`, `<utility>`,
+`<bit>`, `<cstring>`) and every header they pull in, 818 files served from
+memory; any other standard header is "not found". A check takes about
+20 ms for a file without standard headers and under 2 s with them, almost
+all of it parsing libc++.
 
 ## Identity: matching the server
 
@@ -52,15 +64,22 @@ another commit or with uncommitted changes:
 
 - `IECF_DIR`: the iecf checkout (default `../iecf`), linked as `.iecf`
 - `MPY_DIR`: the MicroPython checkout (default `../micropython`)
+- `LLVM_DIR`: the llvm-project checkout (default `../llvm-project`, a
+  sparse clone of `llvm/`, `clang/`, `cmake/` and `third-party/` is
+  enough); `clang/build.sh` applies `clang/wasi.patch`, YoWASP's patch for
+  LLVM on WASI, and `build.sh` accepts that one change
 - `ZIG`: the pinned zig (default wasmplc-server's `dist/zig-<version>-host`)
 
 Needs Rust with the `wasm32-unknown-unknown` target, make and a C compiler
-(MicroPython's generated headers), Node 22, and optionally `wasm-opt`.
+(MicroPython's generated headers), CMake and Ninja (LLVM), Node 22, and
+optionally `wasm-opt`. `clang/build.sh` downloads wasi-sdk (pinned) and
+keeps its work in `clang/build`; the first C++ build compiles clang's front
+end and takes a while, later ones relink only.
 
 The tests compare each checker with the build's own tool: `iecf --version`
 and iecf's protocol tests; the native mpy-cross at the same commit, error by
 error and line by line; zig's version, and `zig cc` on the programs Aro
-accepts.
+accepts; `zig c++` on the same C++ programs, error by error.
 
 ## In the page: `js/`
 
@@ -76,5 +95,5 @@ checker?.check({ "main.py": text }); // [{ file, line, column, severity, message
 `loadChecker` goes through the cache and returns null when the checker does
 not match `server` (the server's identity for that language). The parts are
 usable alone: `cache.js`, `identity.js`, `wasi.js` (the little of WASI the
-command-line checkers ask for, from memory), `iecf.js`, `micropython.js` and
-`c.js`.
+command-line checkers ask for, from memory), `iecf.js`, `micropython.js`,
+`c.js` and `cpp.js`.

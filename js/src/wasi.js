@@ -36,6 +36,9 @@ export function runWasi(module, args, files, { dirs = [] } = {}) {
     const parts = clean(p).split("/");
     for (let i = 1; i < parts.length; i++) directories.add(parts.slice(0, i).join("/"));
   }
+  // Each path its own inode number: clang tells files apart by it.
+  const inodes = new Map();
+  const ino = (path) => BigInt(inodes.get(path) ?? (inodes.set(path, inodes.size + 1), inodes.size));
   let stdout = "";
   let stderr = "";
   const fds = new Map();
@@ -108,6 +111,7 @@ export function runWasi(module, args, files, { dirs = [] } = {}) {
       const data = store.get(path);
       if (!data && !directories.has(path)) return ENOENT;
       u8().fill(0, ptr, ptr + 64);
+      dv().setBigUint64(ptr + 8, ino(path), true);
       dv().setUint8(ptr + 16, data ? 4 : 3); // a regular file, a directory
       dv().setBigUint64(ptr + 32, BigInt(data ? data.length : 0), true);
       return ESUCCESS;
@@ -116,6 +120,7 @@ export function runWasi(module, args, files, { dirs = [] } = {}) {
       const f = fds.get(fd);
       if (!f) return EBADF;
       u8().fill(0, ptr, ptr + 64);
+      dv().setBigUint64(ptr + 8, ino(f.path), true);
       dv().setUint8(ptr + 16, 4); // a regular file
       dv().setBigUint64(ptr + 32, BigInt(f.data.length), true);
       return ESUCCESS;

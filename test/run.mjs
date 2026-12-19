@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { identityOf, sameCompiler } from "../js/src/identity.js";
 import { checkMicroPython } from "../js/src/micropython.js";
 import { checkC } from "../js/src/c.js";
+import { checkCpp } from "../js/src/cpp.js";
 
 const root = new URL("..", import.meta.url).pathname;
 const manifest = JSON.parse(readFileSync(join(root, "dist/manifest.json"), "utf8"));
@@ -134,6 +135,70 @@ writeFileSync(join(dir, "main.c"), good);
 writeFileSync(join(dir, "plc.h"), header);
 const built = spawnSync(zig, ["cc", "-target", "wasm32-freestanding", "-c", "main.c", "-o", "main.o"], { cwd: dir, encoding: "utf8" });
 built.status === 0 ? ok("c: the build's zig cc accepts the program the checker accepts") : fail(`c: zig cc: ${built.stderr}`);
+
+// --- C++: clang's front end at zig's LLVM release, with zig's options. The
+// same clang on the same text: the errors must be the same, line, column
+// and message, as `zig c++` gives them.
+sameCompiler(identityOf(modules.cpp), { compiler: "zig", version: zigVersion })
+  ? ok(`cpp: identity matches the build's zig ${zigVersion}`)
+  : fail(`cpp: identity ${JSON.stringify(identityOf(modules.cpp))} vs zig ${zigVersion}`);
+const goodCpp = `#include <array>
+#include <cstdint>
+#include <numeric>
+#include <algorithm>
+#include <span>
+#include <cmath>
+#include <optional>
+#include <bit>
+#include "plc.h"
+template <typename T, std::size_t N> class Average {
+  std::array<T, N> v{};
+  std::size_t i = 0;
+public:
+  void add(T x) { v[i++ % N] = x; }
+  T get() const { return std::accumulate(v.begin(), v.end(), T{}) / T(N); }
+};
+static Average<float, 8> level;
+constexpr std::uint32_t mask = std::bit_ceil(5u);
+std::optional<float> limit(std::span<const float> xs) {
+  if (xs.empty()) return std::nullopt;
+  return *std::max_element(xs.begin(), xs.end());
+}
+extern "C" void scan(std::uint32_t dt_us) {
+  (void)dt_us;
+  level.add(io.level);
+  io.pump = std::fabs(level.get()) > 0.5f && !io.stop;
+  io.count = mask;
+}
+`;
+const headerCpp = "#include <cstdint>\nstruct Io { float level; bool stop, pump; std::uint32_t count; };\nextern Io io;\n";
+const cpp = [
+  ["good", { "main.cpp": goodCpp, "plc.h": headerCpp }, true],
+  ["undeclared", { "main.cpp": "int scan() { return nope; }\n" }, false],
+  ["missing ;", { "main.cpp": "int scan() { int x = 1 return x; }\n" }, false],
+  ["template", { "main.cpp": "#include <array>\nstd::array<int, 2> a{1, 2};\nint f() { return a.at(\"x\"); }\n" }, false],
+  ["throw", { "main.cpp": "void f() { throw 1; }\n" }, false],
+  ["typeid", { "main.cpp": "#include <typeinfo>\nint x;\nauto& t = typeid(x);\n" }, false],
+  ["constexpr", { "main.cpp": "constexpr int d(int x) { return 10 / x; }\nconstexpr int z = d(0);\n" }, false],
+  ["overload", { "main.cpp": "struct A {};\nvoid g(int);\nvoid h() { g(A{}); }\n" }, false],
+  ["second line", { "main.cpp": goodCpp.replace("level.add(io.level);", "level.add(io.level)"), "plc.h": headerCpp }, false],
+];
+const errorsOf = (stderr) => stderr.split("\n").map((l) => /^(.+?):(\d+):(\d+): (?:fatal error|error): (.*)$/.exec(l)).filter(Boolean).map((m) => `${m[1].split("/").pop()}:${m[2]}:${m[3]} ${m[4]}`);
+for (const [name, files, clean] of cpp) {
+  const t = performance.now();
+  const d = checkCpp(modules.cpp, files).filter((x) => x.severity === "error");
+  const ms = performance.now() - t;
+  const mine = d.map((x) => `${x.file.split("/").pop()}:${x.line}:${x.column} ${x.message}`);
+  for (const [n, text] of Object.entries(files)) writeFileSync(join(dir, n), text);
+  const z = spawnSync(zig, ["c++", "-target", "wasm32-wasi", "-fno-exceptions", "-fno-rtti", "-std=c++20", "-c", "main.cpp", "-o", "main.o"], { cwd: dir, encoding: "utf8" });
+  const theirs = errorsOf(z.stderr);
+  const same = JSON.stringify(mine) === JSON.stringify(theirs) && (clean ? mine.length === 0 && z.status === 0 : mine.length > 0);
+  same ? ok(`cpp: ${name.padEnd(12)} ${ms.toFixed(1).padStart(7)} ms  ${mine.join("; ") || "no errors"}`) : fail(`cpp: ${name}:\n      checker: ${mine.join("; ")}\n      zig c++: ${theirs.join("; ")}`);
+}
+// A standard header neither allowed nor pulled in by one: not found by the
+// checker (zig has it; the checker leaves it out).
+const ios = checkCpp(modules.cpp, { "main.cpp": "#include <iostream>\n" }).filter((x) => x.severity === "error");
+ios.length === 1 && /'iostream' file not found/.test(ios[0].message) ? ok("cpp: <iostream>, outside the built-in headers, is not found") : fail(`cpp: <iostream>: ${JSON.stringify(ios)}`);
 
 console.log(failures ? `\n${failures} failed` : "\nall checkers agree with their build compilers");
 process.exit(failures ? 1 : 0);

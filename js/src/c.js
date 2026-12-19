@@ -17,6 +17,12 @@ const LINE = /^(.+?):(\d+):(\d+): (fatal error|error|warning): (.*)$/;
 export function checkC(module, files, { main = "main.c", options = [] } = {}) {
   // Aro looks for its header directory; the headers are inside the checker.
   const { code, stderr } = runWasi(module, [...options, main], files, { dirs: ["aro/include"] });
+  return diagnosticsFrom(stderr, code, main);
+}
+
+/** clang-style `file:line:column: error: message` lines, as Aro and clang
+ * print them; a failed run with none becomes one error on the main file. */
+export function diagnosticsFrom(stderr, code, main) {
   const diagnostics = [];
   for (const line of stderr.split("\n")) {
     const m = LINE.exec(line);

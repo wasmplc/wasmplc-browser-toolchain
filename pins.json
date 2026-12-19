@@ -1,5 +1,18 @@
 {
-  "iecf": { "revision": "61535ccf38a4d3c6a923f2cf4ed323bb11587a38" },
-  "micropython": { "revision": "06bcfd5b74c6d275ae0991a19dab8704299e4e05" },
-  "zig": { "version": "0.17.1" }
+  "iecf": {
+    "revision": "61535ccf38a4d3c6a923f2cf4ed323bb11587a38"
+  },
+  "micropython": {
+    "revision": "06bcfd5b74c6d275ae0991a19dab8704299e4e05"
+  },
+  "zig": {
+    "version": "0.17.1"
+  },
+  "llvm": {
+    "revision": "ca7933e47d3a3451d81e72ac174dcb5aa28b59d1",
+    "tag": "llvmorg-22.1.8"
+  },
+  "wasi-sdk": {
+    "version": "29.0"
+  }
 }

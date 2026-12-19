@@ -4,3 +4,4 @@
 /aro/build/
 node_modules/
 /.iecf
+/clang/build/

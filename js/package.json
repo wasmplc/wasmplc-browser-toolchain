@@ -9,6 +9,7 @@
     "./iecf": "./src/iecf.js",
     "./micropython": "./src/micropython.js",
     "./c": "./src/c.js",
+    "./cpp": "./src/cpp.js",
     "./wasi": "./src/wasi.js",
     "./identity": "./src/identity.js",
     "./cache": "./src/cache.js"

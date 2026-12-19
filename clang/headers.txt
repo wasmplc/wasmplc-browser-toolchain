@@ -1,0 +1,15 @@
+# The standard headers a PLC program may include: header-only parts of
+# libc++ that need no allocation, exceptions or RTTI. Built into the checker
+# with everything they include.
+array
+cstdint
+numeric
+algorithm
+span
+type_traits
+cmath
+limits
+optional
+utility
+bit
+cstring

@@ -18,7 +18,7 @@ export interface Manifest {
   checkers: Record<string, { file: string; size: number; sha256: string; identity: Identity }>;
 }
 
-export type CheckerName = "iecf" | "micropython" | "c";
+export type CheckerName = "iecf" | "micropython" | "c" | "cpp";
 
 export interface Checker {
   identity: Identity | null;
@@ -41,6 +41,11 @@ export function runWasi(
 ): { code: number; stdout: string; stderr: string; out: Record<string, Uint8Array> };
 export function checkMicroPython(module: WebAssembly.Module, text: string, name?: string): Diagnostic[];
 export function checkC(
+  module: WebAssembly.Module,
+  files: Record<string, string>,
+  how?: { main?: string; options?: string[] }
+): Diagnostic[];
+export function checkCpp(
   module: WebAssembly.Module,
   files: Record<string, string>,
   how?: { main?: string; options?: string[] }

@@ -1,5 +1,5 @@
 // WasmPLC's checkers in the browser: one per language, each the compiler
-// the build uses (or, for C, the front end inside the build's zig), built to
+// the build uses (or, for C and C++, the front ends inside the build's zig), built to
 // WebAssembly and kept on the visitor's machine.
 //
 //   import { loadChecker } from "@wasmplc/live-check";
@@ -11,9 +11,10 @@ import { identityOf, sameCompiler } from "./identity.js";
 import { load as loadIecf } from "./iecf.js";
 import { checkMicroPython } from "./micropython.js";
 import { checkC } from "./c.js";
+import { checkCpp } from "./cpp.js";
 import { runWasi } from "./wasi.js";
 
-export { cachedResponse, identityOf, sameCompiler, runWasi, loadIecf, checkMicroPython, checkC };
+export { cachedResponse, identityOf, sameCompiler, runWasi, loadIecf, checkMicroPython, checkC, checkCpp };
 
 /**
  * Loads a checker named in a manifest (build.sh's dist/manifest.json),
@@ -21,7 +22,7 @@ export { cachedResponse, identityOf, sameCompiler, runWasi, loadIecf, checkMicro
  * commit?}` for that language) it returns null unless the checker's own
  * identity matches: the build is then the only judge.
  * @param {{ checkers: Record<string, { file: string }> }} manifest
- * @param {"iecf" | "micropython" | "c"} name
+ * @param {"iecf" | "micropython" | "c" | "cpp"} name
  * @param {{ base?: string, server?: { compiler: string, version: string, commit?: string } }} [how]
  */
 export async function loadChecker(manifest, name, { base = "", server } = {}) {
@@ -36,6 +37,9 @@ export async function loadChecker(manifest, name, { base = "", server } = {}) {
   }
   if (name === "micropython") {
     return { identity, check: (files) => Object.entries(files).flatMap(([n, text]) => checkMicroPython(module, text, n)) };
+  }
+  if (name === "cpp") {
+    return { identity, check: (files, options) => checkCpp(module, files, options) };
   }
   return { identity, check: (files, options) => checkC(module, files, options) };
 }
