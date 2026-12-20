@@ -63,20 +63,19 @@ kept in memory:
 | `iecf` | iecf's command-line compiler, for wasm32-wasip1 | 3.7 MB |
 | `mpy-cross` | MicroPython's compiler, whole (`micropython/build.sh`) | 330 KB |
 | `zig cc` | `clang/cc.wasm`: clang with the WebAssembly code generator, and lld's wasm linker | 41 MB (14.6 MB gzipped) |
-| `wasm-opt` | `js/src/wasm-opt.js`: the one call a `--wasm-eh` build makes, less `-Os` | - |
+| `wasm-opt` | `js/src/wasm-opt.js`: the pass a program with Python tasks is built with, less `-Os` | - |
 
 `cc.wasm` does not reimplement zig: for each call wasmplc-build makes
-(`clang/gen-cc.mjs`'s profiles, six), it runs the compile or link zig itself
+(`clang/gen-cc.mjs`'s profiles, five), it runs the compile or link zig itself
 runs, taken from `zig cc -###`, with zig's headers and C runtime. Objects
 and programs come out byte for byte as zig's (`test/cc.mjs`); a Structured
 Text program comes out byte for byte as the native build's, but for its
 build time.
 
-A MicroPython program builds with `--wasm-eh` (MicroPython's setjmp/longjmp
-as WebAssembly exceptions): the default MicroPython build and a Structured
-Text debug build need Binaryen's Asyncify, which is not here. Without
-`-Os`, a MicroPython program is about 15% larger than the native build's;
-it runs the same.
+A MicroPython program is built with MicroPython's setjmp/longjmp as
+WebAssembly exceptions, as wasmplc-build builds every program with Python
+tasks. Without `-Os`, a MicroPython program is about 15% larger than the
+native build's; it runs the same.
 
 Three packs hold the files the tools read (`tools/pack.mjs`):
 

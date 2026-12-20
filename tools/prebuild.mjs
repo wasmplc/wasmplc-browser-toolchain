@@ -1,5 +1,5 @@
 // The build, run here in Node from what build.sh made: an ST program and a
-// Python program (--wasm-eh) built and run (no imports, init, scans), and
+// Python program built and run (no imports, init, scans), and
 // the objects the builds kept - the Python VM's, the ST programs' libm -
 // packed as objects.pack: a build that starts with them compiles only the
 // program. They are made by the same tools from the same sources pack, so
@@ -58,7 +58,7 @@ CONFIGURATION c RESOURCE r ON PLC TASK t(INTERVAL := T#10ms); PROGRAM p WITH t :
   }
 }
 
-// ---- Python, --wasm-eh ----
+// ---- Python ----
 const py = `count = 0
 caught = 0
 
@@ -77,7 +77,7 @@ def scan():
         caught += 1
 `;
 const config = JSON.stringify({ config: { name: "c", resource: "r", tasks: [{ name: "t", interval_us: 10000, priority: 0 }], instances: [{ name: "i", pou: "main", task: "t" }] } });
-const pyArgs = ["st", "/work/project.st", "-o", "/work/program.wasm", "--compiler", "iecf", "--config", "/work/wasmplc.json", "--py", "/work/main.py", "--wasm-eh"];
+const pyArgs = ["st", "/work/project.st", "-o", "/work/program.wasm", "--compiler", "iecf", "--config", "/work/wasmplc.json", "--py", "/work/main.py"];
 const pyFiles = { "project.st": "", "main.py": py, "wasmplc.json": config };
 for (const which of ["first", "second"]) {
   const { r, s, wasm } = run(pyArgs, pyFiles);

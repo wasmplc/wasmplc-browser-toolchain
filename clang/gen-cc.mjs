@@ -27,12 +27,11 @@ const PROFILES = [
   // a program without Python: wasm32-freestanding, no libc
   ["--target=wasm32-freestanding", "-O2", FEATURES, "-c"],
   ["--target=wasm32-freestanding", FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,--strip-all", "-Wl,-z,stack-size=32768"],
-  // with Python tasks: wasm32-wasi, wasi-libc
-  ["--target=wasm32-wasi", "-Os", "-g", "-Wno-invalid-noreturn", "-c"],
-  ["--target=wasm32-wasi", "-lc", "-mexec-model=reactor", "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,-z,stack-size=262144"],
-  // with Python tasks, --wasm-eh: setjmp/longjmp (how Python's VM raises) as wasm exceptions
-  // (wasm_eh.rs's EH_CFLAGS and EH_WASM_STACK)
-  ["--target=wasm32-wasi", "-Os", "-g", "-Wno-invalid-noreturn", "-mexception-handling", "-mllvm", "-wasm-enable-sjlj", "-c"],
+  // a debug build: the names kept, for the debugger
+  ["--target=wasm32-freestanding", FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,-z,stack-size=32768"],
+  // with Python tasks: wasm32-wasi, wasi-libc, setjmp/longjmp (how Python's
+  // VM raises) as wasm exceptions (wasm_eh.rs's EH_CFLAGS and EH_WASM_STACK)
+  ["--target=wasm32-wasi", "-Os", "-g", "-mexception-handling", "-mllvm", "-wasm-enable-sjlj", "-c"],
   ["--target=wasm32-wasi", "-lc", "-mexec-model=reactor", "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,-z,stack-size=32768"],
 ];
 

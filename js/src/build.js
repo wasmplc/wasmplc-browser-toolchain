@@ -1,7 +1,7 @@
 // A program built in the browser: wasmplc-build itself, built for WASI, on
 // a file system in memory, running the tools it calls - zig cc, iecf,
 // mpy-cross - as their WebAssembly builds on the same files, and wasm-opt
-// as wasm-opt.js (a Python program builds with --wasm-eh). wasmplc-build
+// as wasm-opt.js (the pass a Python program's build makes). wasmplc-build
 // asks for each tool through the `wasmplc_host` import.
 //
 //   const fs = newFs();          // the toolchain's files, then the program's

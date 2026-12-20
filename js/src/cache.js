@@ -17,10 +17,19 @@ function lastUsed() {
   }
 }
 
+// Read, change and write the dates in one go, with no await between: files
+// fetched at the same time would otherwise each write back a copy without
+// the others' dates.
+function updateUsed(change) {
+  const used = lastUsed();
+  change(used);
+  localStorage.setItem(USED, JSON.stringify(used));
+}
+
 /**
  * The checker's file, from the cache when it is there, else downloaded
  * and kept. Hand it to WebAssembly.compileStreaming.
- * @param {string} name the checker ("iecf", "micropython", "c")
+ * @param {string} name the file's name without its hash: a checker ("iecf", "micropython", "c") or another file ("build/cc")
  * @param {string} url its file, named `<name>-<hash>.wasm`
  */
 export async function cachedResponse(name, url) {
@@ -28,17 +37,26 @@ export async function cachedResponse(name, url) {
   if (typeof caches === "undefined") return fetch(url);
   try {
     const cache = await caches.open(CACHE);
-    const used = lastUsed();
-    used[url] = Date.now();
-    for (const request of await cache.keys()) {
-      const old = request.url !== url && request.url.includes(`/${name}-`);
-      const stale = Date.now() - (used[request.url] ?? 0) > UNUSED_DAYS * 864e5;
-      if (old || stale) {
-        await cache.delete(request);
-        delete used[request.url];
+    const now = Date.now();
+    // A file kept without a date (kept before dates were) counts as used now.
+    const keys = await cache.keys();
+    // Another version of this file: the same name, then a content hash
+    // ("iecf" is not "iecf-cli"; a name may have a directory, "build/cc").
+    const version = new RegExp(`/${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-[0-9a-f]+\\.\\w+$`);
+    const gone = [];
+    updateUsed((used) => {
+      used[url] = now;
+      for (const request of keys) {
+        used[request.url] ??= now;
+        const old = request.url !== url && version.test(new URL(request.url).pathname);
+        const stale = now - used[request.url] > UNUSED_DAYS * 864e5;
+        if (old || stale) {
+          gone.push(request);
+          delete used[request.url];
+        }
       }
-    }
-    localStorage.setItem(USED, JSON.stringify(used));
+    });
+    for (const request of gone) await cache.delete(request);
     const kept = await cache.match(url);
     if (kept) return kept;
     const response = await fetch(url);

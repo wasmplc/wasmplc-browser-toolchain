@@ -1,6 +1,6 @@
 {
   "iecf": {
-    "revision": "61535ccf38a4d3c6a923f2cf4ed323bb11587a38"
+    "revision": "ec9a49f61d8b25ae8d81b573e37b8806b2fec8ca"
   },
   "micropython": {
     "revision": "06bcfd5b74c6d275ae0991a19dab8704299e4e05"
@@ -16,9 +16,9 @@
     "version": "29.0"
   },
   "wasmplc-server": {
-    "revision": "aab28f22b28b05b3d9ee1e5e8d0ab0f58bf00c91"
+    "revision": "d12d5fa8d20deef2b1e3af9b2ccf78a6e464bde1"
   },
   "wasmplc-core": {
-    "revision": "f723a2dea99aece57f11254cdfe8ed8744255fde"
+    "revision": "f4a7f15d249284e5440af52447e5edd70322f66e"
   }
 }

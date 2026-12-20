@@ -1,10 +1,9 @@
-// wasm-opt for the build in the browser: the one call a --wasm-eh build makes
-// (wasmplc-build's wasm_eh_pass), of which this
+// wasm-opt for the build in the browser: the one call a build of a program
+// with Python tasks makes (wasmplc-build's wasm_eh_pass), of which this
 // does what the program needs: --strip-dwarf, the DWARF sections dropped.
 // -Os is an optimization and left out - the program runs the same, larger
-// and slower than with -Os. Any other call (Asyncify, which a Python
-// program without --wasm-eh needs, an ST debug build) is refused: only
-// Binaryen does that.
+// and slower than with -Os. Any other call is refused: only Binaryen does
+// that.
 //
 //   wasmOpt(argv, fs) -> { code, stdout, stderr }   argv without "wasm-opt"
 
@@ -24,7 +23,7 @@ export function wasmOpt(argv, fs) {
     if (a === "-o") output = argv[++i];
     else if (a === "--strip-dwarf") strip = true;
     else if (KNOWN.has(a) || a.startsWith("--enable-")) continue;
-    else if (a.startsWith("-")) return refuse(`${a} needs Binaryen, which the browser does not have (a Python program builds here with --wasm-eh)`);
+    else if (a.startsWith("-")) return refuse(`${a} needs Binaryen, which the browser does not have (only the pass a Python program's build makes runs here)`);
     else if (input) return refuse("one input");
     else input = a;
   }

@@ -107,28 +107,29 @@ __attribute__((export_name("scan"))) void scan(void) {
   say(same(l.theirs, l.mine), "freestanding link, the same program", l.ms + (l.r.code ? `\n${l.r.stderr}` : ""));
 }
 
-// ---- wasm32-wasi (the MicroPython VM) ----
+// ---- a debug build: freestanding, the names kept ----
+{
+  const r = both(["--target=wasm32-freestanding", "-O2", FEATURES, "-c", "prog.c", "-o", "prog.o"], { "prog.c": st }, "prog.o");
+  const l = both([`--target=wasm32-freestanding`, FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,-z,stack-size=32768", "-o", "prog.wasm", "prog.o"], { "prog.o": r.theirs }, "prog.wasm");
+  say(same(l.theirs, l.mine), "debug link (names kept), the same program", l.ms + (l.r.code ? `\n${l.r.stderr}` : ""));
+}
+
+// ---- the MicroPython VM, as a build with Python tasks compiles it ----
 {
   const mpy = join(import.meta.dirname, "../../wasmplc-server/toolchain/mpy");
   const files = {};
   for (const [k, v] of Object.entries(tree(embed, "embed"))) if (k.endsWith(".h")) files[k] = v;
-  for (const name of readdirSync(mpy)) if (name.endsWith(".h")) files[`mpy/${name}`] = readFileSync(join(mpy, name));
-  const objects = {};
+  for (const d of ["", "eh"]) for (const name of readdirSync(join(mpy, d))) if (name.endsWith(".h")) files[`mpy/${d ? d + "/" : ""}${name}`] = readFileSync(join(mpy, d, name));
   for (const src of ["py/vm.c", "py/objstr.c", "py/gc.c"]) {
     files[`embed/${src}`] = readFileSync(join(embed, src));
     const o = src.replace(/\//g, "_").replace(/\.c$/, ".o");
-    const r = both(["--target=wasm32-wasi", "-Os", "-g", "-DNDEBUG", "-Wno-invalid-noreturn", "-DWASMPLC_HAS_PY", "-c", "-Impy", "-Iembed", "-Iembed/port", `embed/${src}`, "-o", o], files, o);
-    say(same(r.theirs, r.mine), `wasi compile ${src}, the same object`, r.ms + (r.r.code ? `\n${r.r.stderr.slice(0, 2000)}` : ""));
-    objects[o] = r.theirs;
+    const r = both(["--target=wasm32-wasi", "-Os", "-g", "-DNDEBUG", "-DWASMPLC_HAS_PY", "-mexception-handling", "-mllvm", "-wasm-enable-sjlj", "-DWASMPLC_PY_STACK_LIMIT=24576", "-c", "-Impy/eh", "-Impy", "-Iembed", "-Iembed/port", `embed/${src}`, "-o", o], files, o);
+    say(same(r.theirs, r.mine), `VM compile ${src}, the same object`, r.ms + (r.r.code ? `\n${r.r.stderr.slice(0, 2000)}` : ""));
   }
-  const glue = `int wasmplc_glue(void) { return 1; }\n`;
-  const g = both(["--target=wasm32-wasi", "-Os", "-g", "-Wno-invalid-noreturn", "-c", "glue.c", "-o", "glue.o"], { "glue.c": glue }, "glue.o");
-  const l = both(["--target=wasm32-wasi", "-lc", "-mexec-model=reactor", "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,-z,stack-size=262144", "-o", "py.wasm", "glue.o"], { "glue.o": g.theirs }, "py.wasm");
-  say(same(l.theirs, l.mine), "wasi link with wasi-libc, the same program", l.ms + (l.r.code ? `\n${l.r.stderr}` : ""));
 }
 
-// ---- wasm32-wasi, --wasm-eh (setjmp/longjmp as wasm exceptions) ----
-// A longjmp out of a recursion, with the runtime a --wasm-eh build links
+// ---- wasm32-wasi with Python tasks (setjmp/longjmp as wasm exceptions) ----
+// A longjmp out of a recursion, with the runtime a Python build links
 // (wasmplc-server's mpy/eh); the linked program must also give its answer.
 {
   const eh = join(import.meta.dirname, "../../wasmplc-server/toolchain/mpy/eh");
@@ -146,20 +147,20 @@ __attribute__((export_name("run"))) int run(void) {
 }
 `,
   };
-  const flags = ["--target=wasm32-wasi", "-Os", "-g", "-Wno-invalid-noreturn", "-mexception-handling", "-mllvm", "-wasm-enable-sjlj", "-c", "-Ieh"];
+  const flags = ["--target=wasm32-wasi", "-Os", "-g", "-DNDEBUG", "-mexception-handling", "-mllvm", "-wasm-enable-sjlj", "-c", "-Ieh"];
   const objects = {};
   for (const c of ["sjlj.c", "wasm_eh_sjlj.c"]) {
     const o = c.replace(/\.c$/, ".o");
     const r = both([...flags, c, "-o", o], files, o);
-    say(same(r.theirs, r.mine), `--wasm-eh compile ${c}, the same object`, r.ms + (r.r.code ? `\n${r.r.stderr.slice(0, 2000)}` : ""));
+    say(same(r.theirs, r.mine), `exceptions compile ${c}, the same object`, r.ms + (r.r.code ? `\n${r.r.stderr.slice(0, 2000)}` : ""));
     objects[o] = r.theirs;
   }
   const l = both(["--target=wasm32-wasi", "-lc", "-mexec-model=reactor", "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,-z,stack-size=32768", "-o", "sjlj.wasm", ...Object.keys(objects)], objects, "sjlj.wasm");
-  say(same(l.theirs, l.mine), "--wasm-eh link, the same program", l.ms + (l.r.code ? `\n${l.r.stderr}` : ""));
+  say(same(l.theirs, l.mine), "exceptions link, the same program", l.ms + (l.r.code ? `\n${l.r.stderr}` : ""));
   if (l.mine) {
     const wasi = new Proxy({}, { get: () => () => 0 });
     const got = new WebAssembly.Instance(new WebAssembly.Module(l.mine), { wasi_snapshot_preview1: wasi }).exports.run();
-    say(got === 4, "--wasm-eh program: longjmp lands in setjmp", `run() = ${got}`);
+    say(got === 4, "exceptions program: longjmp lands in setjmp", `run() = ${got}`);
   }
 }
 
