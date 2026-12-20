@@ -5,3 +5,5 @@
 node_modules/
 /.iecf
 /clang/build/
+/rust/driver/target/
+/rust/bootstrap.toml

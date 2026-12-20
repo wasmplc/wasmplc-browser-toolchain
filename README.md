@@ -125,6 +125,18 @@ and iecf's protocol tests; the native mpy-cross at the same commit, error by
 error and line by line; zig's version, and `zig cc` on the programs Aro
 accepts; `zig c++` on the same C++ programs, error by error.
 
+## Rust: `rust/`
+
+rustc for wasm32-wasip1-threads, with LLVM's WebAssembly code generator
+(`rust/build.sh`). It runs on the threads host in `js/src/wasi.js`
+(`runWasiThreads`: every thread a worker over one shared memory, so the page
+needs cross-origin isolation for SharedArrayBuffer). The Rust checkout is
+built unchanged, with `rust/bootstrap.toml` passed to `./x`; `rust/driver/`
+is the compiler's binary, built from this repository. `test/rustc.mjs`
+compiles a `no_std` program with it to a static library whose object is the
+same as the native stage-1 rustc's, then links and runs it. Not yet in
+`dist/`.
+
 ## JavaScript: `js/`
 
 `@wasmplc/browser-toolchain`, plain JavaScript modules with no dependencies:

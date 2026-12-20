@@ -1,0 +1,27 @@
+# rustc as one WebAssembly program: rustc's own driver (rustc_driver_impl)
+# linked statically, as WebAssembly has no dylibs - rustc's rustc_driver
+# crate is one - and so built here, outside the Rust checkout (rust/build.sh).
+[package]
+name = "rustc-wasm"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "rustc"
+path = "main.rs"
+
+[dependencies]
+rustc_driver_impl = { path = "../../../rust/compiler/rustc_driver_impl", features = ["llvm"] }
+libc = "0.2"
+
+[workspace]
+
+[profile.release]
+debug = 0
+strip = "debuginfo"
+
+# libloading has no WebAssembly implementation: these open nothing (libloading/lib.rs).
+[patch.crates-io]
+libloading08 = { path = "libloading/v08", package = "libloading" }
+libloading09 = { path = "libloading/v09", package = "libloading" }

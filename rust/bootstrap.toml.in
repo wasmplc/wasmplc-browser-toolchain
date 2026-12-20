@@ -1,0 +1,41 @@
+# rustc for wasm32-wasip1-threads, against the LLVM built for it
+# (clang/build/wasm-threads, rust/llvm-config-threads.sh), and the Rust
+# libraries for WebAssembly by a stage-1 rustc against this machine's build
+# of the same LLVM with x86-64 too, for build scripts and macros
+# (clang/build/host-x86). Passed to the Rust checkout's ./x
+# with --config, so the checkout itself stays unchanged.
+change-id = "ignore"
+profile = "dist"
+
+[build]
+build = "x86_64-unknown-linux-gnu"
+host = ["wasm32-wasip1-threads"]
+target = ["wasm32-wasip1-threads", "wasm32-unknown-unknown"]
+extended = false
+docs = false
+
+[rust]
+channel = "stable"
+codegen-backends = ["llvm"]
+# neither compiler needs LLVM's command-line tools beside it
+llvm-tools = false
+llvm-bitcode-linker = false
+
+[llvm]
+download-ci-llvm = false
+
+[target.x86_64-unknown-linux-gnu]
+llvm-config = "@REPO@/clang/build/host-x86/bin/llvm-config"
+
+[target.wasm32-wasip1-threads]
+llvm-config = "@REPO@/rust/llvm-config-threads.sh"
+cc = "@REPO@/clang/build/sdk/wasi-sdk-29.0-x86_64-linux/bin/clang"
+cxx = "@REPO@/clang/build/sdk/wasi-sdk-29.0-x86_64-linux/bin/clang++"
+ar = "@REPO@/clang/build/sdk/wasi-sdk-29.0-x86_64-linux/bin/ar"
+linker = "@REPO@/clang/build/sdk/wasi-sdk-29.0-x86_64-linux/bin/clang"
+wasi-root = "@REPO@/clang/build/sdk/wasi-sdk-29.0-x86_64-linux/share/wasi-sysroot"
+
+# compiler_builtins' C, for the Rust libraries
+[target.wasm32-unknown-unknown]
+cc = "@REPO@/clang/build/sdk/wasi-sdk-29.0-x86_64-linux/bin/clang"
+ar = "@REPO@/clang/build/sdk/wasi-sdk-29.0-x86_64-linux/bin/ar"

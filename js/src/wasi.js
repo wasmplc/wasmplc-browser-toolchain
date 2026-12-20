@@ -20,12 +20,12 @@ const EINVAL = 28;
 const PREOPEN = 3;
 
 /**
- * A file system several calls share: path (no leading "/") -> bytes, and
- * the directories, empty ones included.
- * @returns {{ files: Map<string, Uint8Array>, dirs: Set<string>, inodes: Map<string, number> }}
+ * A file system several calls share: path (no leading "/") -> bytes, the
+ * directories, empty ones included, and symbolic links: path -> target.
+ * @returns {{ files: Map<string, Uint8Array>, dirs: Set<string>, inodes: Map<string, number>, links: Map<string, string> }}
  */
 export function newFs() {
-  return { files: new Map(), dirs: new Set([""]), inodes: new Map() };
+  return { files: new Map(), dirs: new Set([""]), inodes: new Map(), links: new Map() };
 }
 
 class Exit {
@@ -38,11 +38,12 @@ class Exit {
  * @param {WebAssembly.Module} module
  * @param {string[]} args without the program name
  * @param {Record<string, string | Uint8Array>} files
- * @param {{ dirs?: string[], root?: boolean, fs?: ReturnType<typeof newFs>,
+ * @param {{ dirs?: string[], links?: Record<string, string>, root?: boolean, fs?: ReturnType<typeof newFs>,
  *   env?: Record<string, string>, name?: string,
  *   imports?: (tool: { u8: () => Uint8Array, str: (ptr: number, len: number) => string }) => WebAssembly.Imports }} [how]
  *   dirs: more directories that exist, empty (a checker may look for one it
- *   serves from memory); each file's own directories exist anyway. root:
+ *   serves from memory); each file's own directories exist anyway. links:
+ *   symbolic links, path -> target (readlink only: nothing follows them). root:
  *   the files are also at "/" (`/zig/lib/...` is `zig/lib/...`), for a tool
  *   given absolute paths. fs: a file system shared with other calls (the
  *   files are added to it). env: its variables. name: its argv[0].
@@ -51,7 +52,151 @@ class Exit {
  * @returns {{ code: number, stdout: string, stderr: string, out: Record<string, Uint8Array> }}
  *   out: the files it wrote, as they are at its end (one it removed is gone)
  */
-export function runWasi(module, args, files, { dirs = [], root = false, fs = newFs(), env = {}, name = "checker", imports: more } = {}) {
+export function runWasi(module, args, files, how = {}) {
+  const h = host(args, files, how);
+  const imports = {
+    ...(how.imports ? how.imports({ u8: h.u8, str: h.str, exports: () => instance.exports }) : {}),
+    wasi_snapshot_preview1: h.imports,
+  };
+  const instance = new WebAssembly.Instance(module, imports);
+  h.attach(instance.exports.memory);
+  let code = 0;
+  try {
+    instance.exports._start();
+  } catch (e) {
+    if (e instanceof Exit) code = e.code;
+    else return { ...h.result(), code: 1, stderr: h.result().stderr + `\n${e instanceof Error ? e.message : e}` };
+  }
+  return { ...h.result(), code };
+}
+
+/**
+ * runWasi for a program of several threads (wasm32-wasip1-threads): it
+ * imports its memory, shared, and starts threads with wasi.thread-spawn.
+ * Each thread runs in a worker (wasi-thread.js), the first one too; its
+ * WASI calls come here, to this thread, which owns the file system and never
+ * blocks: the worker waits until the answer is in place.
+ *
+ * @param {BufferSource} bytes the program (read for its memory's limits)
+ * @param {string[]} args
+ * @param {Record<string, string | Uint8Array>} files
+ * @param {Parameters<typeof runWasi>[3]} [how] as runWasi's, without imports
+ * @returns {Promise<ReturnType<typeof runWasi>>}
+ */
+export async function runWasiThreads(bytes, args, files, how = {}) {
+  const module = await WebAssembly.compile(bytes);
+  const { initial, maximum } = memoryLimits(new Uint8Array(ArrayBuffer.isView(bytes) ? bytes.buffer : bytes, bytes.byteOffset ?? 0, bytes.byteLength));
+  const memory = new WebAssembly.Memory({ initial, maximum, shared: true });
+  const h = host(args, files, how);
+  h.attach(memory);
+  const nextTid = new Int32Array(new SharedArrayBuffer(4));
+  nextTid[0] = 1;
+  const spawn = await workers();
+  const running = new Set();
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (code, more = "") => {
+      if (done) return;
+      done = true;
+      for (const w of running) w.terminate();
+      const r = h.result();
+      resolve({ ...r, code, stderr: r.stderr + more });
+    };
+    const start = (tid, arg) => {
+      // [0]: 1 once the answer is in [1]
+      const channel = new Int32Array(new SharedArrayBuffer(8));
+      const w = spawn(new URL("./wasi-thread.js", import.meta.url), { module, memory, nextTid, channel, tid, arg });
+      running.add(w);
+      w.onMessage((m) => {
+        if (m.call) {
+          let r;
+          try {
+            r = h.imports[m.call](...m.args);
+          } catch (e) {
+            return finish(e instanceof Exit ? e.code : 1, e instanceof Exit ? "" : `\n${e instanceof Error ? e.message : e}`);
+          }
+          Atomics.store(channel, 1, r);
+          Atomics.store(channel, 0, 1);
+          Atomics.notify(channel, 0);
+        } else if (m.spawn) {
+          start(m.spawn.tid, m.spawn.arg);
+        } else if (m.error) {
+          finish(1, `\n${m.error}`);
+        } else if (m.end) {
+          // the first thread's end is the program's; another's is its own
+          if (tid === 0) finish(0);
+          else running.delete(w), w.terminate();
+        }
+      });
+      w.onError((e) => finish(1, `\n${e?.message ?? e}`));
+    };
+    start(0);
+  });
+}
+
+// Workers, in a browser or in Node: (url, data) => a worker given data.
+async function workers() {
+  if (!globalThis.process?.versions?.node) {
+    return (url, data) => {
+      const w = new Worker(url, { type: "module" });
+      w.postMessage(data);
+      return { onMessage: (f) => (w.onmessage = (e) => f(e.data)), onError: (f) => (w.onerror = f), terminate: () => w.terminate() };
+    };
+  }
+  const { Worker } = await import("node:worker_threads");
+  return (url, data) => {
+    const w = new Worker(url);
+    w.postMessage(data);
+    return { onMessage: (f) => w.on("message", f), onError: (f) => w.on("error", f), terminate: () => w.terminate() };
+  };
+}
+
+// The limits of the memory a program imports, in pages, from its import
+// section (a WebAssembly.Module doesn't tell them).
+function memoryLimits(b) {
+  let p = 8;
+  const leb = () => {
+    let v = 0, shift = 0, x;
+    do {
+      x = b[p++];
+      v += (x & 0x7f) * 2 ** shift;
+      shift += 7;
+    } while (x & 0x80);
+    return v;
+  };
+  const limits = () => {
+    const flags = b[p++];
+    const initial = leb();
+    return { initial, maximum: flags & 1 ? leb() : 65536 };
+  };
+  while (p < b.length) {
+    const id = b[p++];
+    const size = leb();
+    const end = p + size;
+    if (id === 2) {
+      for (let n = leb(); n > 0; n--) {
+        for (let names = 0; names < 2; names++) {
+          // module, name (p += leb() would read p before leb moves it)
+          const len = leb();
+          p += len;
+        }
+        const kind = b[p++];
+        if (kind === 0) leb();
+        else if (kind === 1) (p++, limits());
+        else if (kind === 2) return limits();
+        else if (kind === 3) p += 2;
+        else if (kind === 4) (p++, leb());
+      }
+    }
+    p = end;
+  }
+  throw new Error("the program imports no memory");
+}
+
+// A program's WASI: its functions over its memory (attach), and what it
+// wrote (result). The memory may be a thread's shared one, used here from
+// another thread (runWasiThreads).
+function host(args, files, { dirs = [], links = {}, root = false, fs = newFs(), env = {}, name = "checker" } = {}) {
   const enc = new TextEncoder();
   const dec = new TextDecoder();
   // A path relative to the root, without "." or ".." parts ("." is "").
@@ -72,7 +217,9 @@ export function runWasi(module, args, files, { dirs = [], root = false, fs = new
     const parts = clean(p).split("/");
     for (let i = 1; i < parts.length; i++) directories.add(parts.slice(0, i).join("/"));
   };
-  for (const p of [...Object.keys(files), ...dirs.map((d) => d + "/x")]) parents(p);
+  fs.links ??= new Map();
+  for (const [k, v] of Object.entries(links)) fs.links.set(clean(k), v);
+  for (const p of [...Object.keys(files), ...Object.keys(links), ...dirs.map((d) => d + "/x")]) parents(p);
   // Each path its own inode number: clang tells files apart by it.
   const inodes = fs.inodes;
   const ino = (path) => BigInt(inodes.get(path) ?? (inodes.set(path, inodes.size + 1), inodes.size));
@@ -215,11 +362,16 @@ export function runWasi(module, args, files, { dirs = [], root = false, fs = new
       out[to] = data;
       return ESUCCESS;
     },
-    // There are no symbolic links: anything that exists is not one.
-    path_readlink(dirfd, pathPtr, pathLen) {
+    // The links given; anything else that exists is not one.
+    path_readlink(dirfd, pathPtr, pathLen, buf, bufLen, usedPtr) {
       if (dirfd !== PREOPEN) return EBADF;
       const path = clean(str(pathPtr, pathLen));
-      return store.has(path) || directories.has(path) ? EINVAL : ENOENT;
+      const target = fs.links.get(path);
+      if (target === undefined) return store.has(path) || directories.has(path) ? EINVAL : ENOENT;
+      const bytes = enc.encode(target).subarray(0, bufLen);
+      u8().set(bytes, buf);
+      dv().setUint32(usedPtr, bytes.length, true);
+      return ESUCCESS;
     },
     path_unlink_file(dirfd, pathPtr, pathLen) {
       if (dirfd !== PREOPEN) return EBADF;
@@ -276,6 +428,25 @@ export function runWasi(module, args, files, { dirs = [], root = false, fs = new
       return ESUCCESS;
     },
     fd_sync() {
+      return ESUCCESS;
+    },
+    fd_fdstat_set_flags() {
+      return ESUCCESS;
+    },
+    sched_yield() {
+      return ESUCCESS;
+    },
+    // Every subscription is due at once: a sleep here is no sleep (the host
+    // thread can't block), and there is nothing else to wait for.
+    poll_oneoff(inPtr, outPtr, n, countPtr) {
+      for (let i = 0; i < n; i++) {
+        const sub = inPtr + i * 48;
+        const ev = outPtr + i * 32;
+        u8().fill(0, ev, ev + 32);
+        dv().setBigUint64(ev, dv().getBigUint64(sub, true), true); // userdata
+        dv().setUint8(ev + 10, dv().getUint8(sub + 8)); // its type
+      }
+      dv().setUint32(countPtr, n, true);
       return ESUCCESS;
     },
     fd_read(fd, iovPtr, n, readPtr) {
@@ -371,28 +542,22 @@ export function runWasi(module, args, files, { dirs = [], root = false, fs = new
       throw new Exit(code);
     },
   };
-  const imports = {
-    ...(more ? more({ u8, str, exports: () => instance.exports }) : {}),
-    wasi_snapshot_preview1: new Proxy(wasi, {
-      get: (t, name) => {
-        const f = t[name] ?? (() => ENOSYS);
-        if (!globalThis.process?.env?.WASI_TRACE) return f;
-        return (...a) => {
-          const r = f(...a);
-          console.error(`wasi ${String(name)}(${a.join(", ")}) = ${r}`);
-          return r;
-        };
-      },
-    }),
+  const imports = new Proxy(wasi, {
+    get: (t, name) => {
+      const f = t[name] ?? (() => ENOSYS);
+      if (!globalThis.process?.env?.WASI_TRACE) return f;
+      return (...a) => {
+        const r = f(...a);
+        console.error(`wasi ${String(name)}(${a.join(", ")}) = ${r}`);
+        return r;
+      };
+    },
+  });
+  return {
+    imports,
+    u8,
+    str,
+    attach: (m) => (memory = m),
+    result: () => ({ stdout, stderr, out }),
   };
-  const instance = new WebAssembly.Instance(module, imports);
-  memory = instance.exports.memory;
-  let code = 0;
-  try {
-    instance.exports._start();
-  } catch (e) {
-    if (e instanceof Exit) code = e.code;
-    else return { code: 1, stdout, stderr: stderr + `\n${e instanceof Error ? e.message : e}`, out };
-  }
-  return { code, stdout, stderr, out };
 }
