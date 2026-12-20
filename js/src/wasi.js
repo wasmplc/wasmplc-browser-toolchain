@@ -77,21 +77,27 @@ export function runWasi(module, args, files, how = {}) {
  * WASI calls come here, to this thread, which owns the file system and never
  * blocks: the worker waits until the answer is in place.
  *
- * @param {BufferSource} bytes the program (read for its memory's limits)
+ * @param {BufferSource | WebAssembly.Module} program the program's bytes
+ *   (read for its memory's limits), or compiled, with how.limits
  * @param {string[]} args
  * @param {Record<string, string | Uint8Array>} files
- * @param {Parameters<typeof runWasi>[3]} [how] as runWasi's, without imports
+ * @param {Parameters<typeof runWasi>[3] & { limits?: { initial: number, maximum: number },
+ *   worker?: () => Worker }} [how] as runWasi's, without imports; limits:
+ *   a compiled program's memoryLimits(); worker: makes a browser worker
+ *   running wasi-thread.js (a bundler sees `new Worker(new URL(...))` only
+ *   where it is written, so a page's own code makes it)
  * @returns {Promise<ReturnType<typeof runWasi>>}
  */
-export async function runWasiThreads(bytes, args, files, how = {}) {
-  const module = await WebAssembly.compile(bytes);
-  const { initial, maximum } = memoryLimits(new Uint8Array(ArrayBuffer.isView(bytes) ? bytes.buffer : bytes, bytes.byteOffset ?? 0, bytes.byteLength));
+export async function runWasiThreads(program, args, files, how = {}) {
+  const compiled = program instanceof WebAssembly.Module;
+  const module = compiled ? program : await WebAssembly.compile(program);
+  const { initial, maximum } = compiled ? how.limits : memoryLimits(program);
   const memory = new WebAssembly.Memory({ initial, maximum, shared: true });
   const h = host(args, files, how);
   h.attach(memory);
   const nextTid = new Int32Array(new SharedArrayBuffer(4));
   nextTid[0] = 1;
-  const spawn = await workers();
+  const spawn = await workers(how.worker);
   const running = new Set();
   return new Promise((resolve) => {
     let done = false;
@@ -135,10 +141,10 @@ export async function runWasiThreads(bytes, args, files, how = {}) {
 }
 
 // Workers, in a browser or in Node: (url, data) => a worker given data.
-async function workers() {
+async function workers(make) {
   if (!globalThis.process?.versions?.node) {
     return (url, data) => {
-      const w = new Worker(url, { type: "module" });
+      const w = make ? make() : new Worker(url, { type: "module" });
       w.postMessage(data);
       return { onMessage: (f) => (w.onmessage = (e) => f(e.data)), onError: (f) => (w.onerror = f), terminate: () => w.terminate() };
     };
@@ -151,9 +157,14 @@ async function workers() {
   };
 }
 
-// The limits of the memory a program imports, in pages, from its import
-// section (a WebAssembly.Module doesn't tell them).
-function memoryLimits(b) {
+/**
+ * The limits of the memory a program imports, in pages, from its import
+ * section (a WebAssembly.Module doesn't tell them).
+ * @param {BufferSource} bytes the program
+ * @returns {{ initial: number, maximum: number }}
+ */
+export function memoryLimits(bytes) {
+  const b = new Uint8Array(ArrayBuffer.isView(bytes) ? bytes.buffer : bytes, bytes.byteOffset ?? 0, bytes.byteLength);
   let p = 8;
   const leb = () => {
     let v = 0, shift = 0, x;
@@ -233,7 +244,8 @@ function host(args, files, { dirs = [], links = {}, root = false, fs = newFs(), 
   const dv = () => new DataView(memory.buffer);
   const argv = [name, ...args].map((a) => enc.encode(a + "\0"));
   const environ = Object.entries(env).map(([k, v]) => enc.encode(`${k}=${v}\0`));
-  const str = (ptr, len) => dec.decode(u8().subarray(ptr, ptr + len));
+  // a copy: browsers decode no view of shared memory
+  const str = (ptr, len) => dec.decode(u8().slice(ptr, ptr + len));
   const iovs = (ptr, n) =>
     Array.from({ length: n }, (_, i) => [dv().getUint32(ptr + i * 8, true), dv().getUint32(ptr + i * 8 + 4, true)]);
 
@@ -535,7 +547,12 @@ function host(args, files, { dirs = [], links = {}, root = false, fs = newFs(), 
       return ESUCCESS;
     },
     random_get(ptr, len) {
-      crypto.getRandomValues(u8().subarray(ptr, ptr + len));
+      // browsers refuse shared memory here: fill a copy (64 KiB at most a call)
+      for (let at = 0; at < len; at += 65536) {
+        const part = new Uint8Array(Math.min(65536, len - at));
+        crypto.getRandomValues(part);
+        u8().set(part, ptr + at);
+      }
       return ESUCCESS;
     },
     proc_exit(code) {

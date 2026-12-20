@@ -6,6 +6,11 @@
 // otherwise, 2 for a wrong call.
 //
 //   check [-D/-I/-std options] file.cpp
+//   check --make-pch out.pch [options] header.h   precompiles a header
+//
+// The second form is for a program's leading #include <...> lines: kept,
+// precompiled, between checks (js/src/cpp.js), a check passes the result
+// with -include-pch and parses no standard header again.
 //
 // The standard headers it carries (headers.txt) are built in
 // and served from memory under /zig/lib, where zig keeps them, so the
@@ -22,6 +27,7 @@
 #include "llvm/Support/raw_ostream.h"
 
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <vector>
 
@@ -54,11 +60,19 @@ int main(int argc, char **argv) {
     std::fputs("usage: check [options] file.cpp\n", stderr);
     return 2;
   }
+  bool pch = std::strcmp(argv[1], "--make-pch") == 0;
+  if (pch && argc < 4) {
+    std::fputs("usage: check --make-pch out.pch [options] header.h\n", stderr);
+    return 2;
+  }
   std::vector<const char *> args(std::begin(cc1), std::end(cc1));
-  args.insert(args.end(), {"-fsyntax-only", "-fno-caret-diagnostics"});
-  for (int i = 1; i < argc - 1; i++)
+  if (pch)
+    args.insert(args.end(), {"-emit-pch", "-o", argv[2], "-fno-caret-diagnostics"});
+  else
+    args.insert(args.end(), {"-fsyntax-only", "-fno-caret-diagnostics"});
+  for (int i = pch ? 3 : 1; i < argc - 1; i++)
     args.push_back(argv[i]);
-  args.insert(args.end(), {"-x", "c++", argv[argc - 1]});
+  args.insert(args.end(), {"-x", pch ? "c++-header" : "c++", argv[argc - 1]});
 
   // The program's files from the real file system (WASI), the headers from
   // memory over it.
@@ -82,8 +96,13 @@ int main(int argc, char **argv) {
     clang.getDiagnosticClient().finish();
     return 2;
   }
-  SyntaxOnlyAction action;
-  ok = clang.ExecuteAction(action);
+  if (pch) {
+    GeneratePCHAction action;
+    ok = clang.ExecuteAction(action);
+  } else {
+    SyntaxOnlyAction action;
+    ok = clang.ExecuteAction(action);
+  }
   clang.getDiagnosticClient().finish();
   llvm::errs().flush();
   return ok && !clang.getDiagnostics().hasErrorOccurred() ? 0 : 1;

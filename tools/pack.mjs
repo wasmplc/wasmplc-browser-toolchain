@@ -4,11 +4,13 @@
 //   the files' bytes, one after another, in the index's order
 //
 //   node tools/pack.mjs <out.pack> <dir in the pack>=<directory on disk> ...
-//   node tools/pack.mjs <out.pack> --sysroot <zig lib dir> <rt dir>
+//   node tools/pack.mjs <out.pack> --sysroot <zig lib dir> <rt dir> [<headers.inc>]
 //   node tools/pack.mjs <out.pack> --sources <wasmplc-server dir> <wasmplc-core dir>
 //
 // --sysroot: zig's portable C headers (none for another processor) and its
-// C runtime, at /zig/lib and /zig/rt. --sources: the C wasmplc-build
+// C runtime, at /zig/lib and /zig/rt; with headers.inc (clang/gen.mjs: the
+// C++ checker's standard headers and all they include), those too, so C++
+// compiles with exactly the headers the checker knows. --sources: the C wasmplc-build
 // compiles beside a program, at /src/wasmplc-server/toolchain and
 // /src/wasmplc-core/modkit - less the Python debugger's own tree, which a
 // build in the browser does not make.
@@ -40,8 +42,13 @@ function tree(dir, prefix, skip = () => false, into = {}, rel = "") {
 // a WebAssembly build includes none of them.
 const FOREIGN = /intrin|avx|sse|amx|arm|altivec|htm|hexagon|riscv|sifive|msa|lasx|lsx|loongson|s390|vec|mma|x86|cet|cldemote|keylocker|ppc|cuda|hip|opencl|openmp|nvptx|spir|cpuid|mm3dnow|mm_malloc|amo\.h|ptrauth|module\.modulemap|^llvm_libc/;
 
-function sysroot(zigLib, rt) {
+function sysroot(zigLib, rt, headersInc) {
+  const cxx = {};
+  if (headersInc)
+    for (const [, path] of readFileSync(headersInc, "utf8").matchAll(/^\s*\{"\/zig\/lib\/([^"]+)"/gm))
+      cxx[`zig/lib/${path}`] = readFileSync(join(zigLib, path));
   return {
+    ...cxx,
     ...tree(join(zigLib, "include"), "zig/lib/include", (r) => r.includes("/") ? true : FOREIGN.test(r)),
     ...tree(join(zigLib, "libc/include/wasm-wasi-musl"), "zig/lib/libc/include/wasm-wasi-musl"),
     ...tree(join(zigLib, "libc/include/generic-musl"), "zig/lib/libc/include/generic-musl"),
@@ -65,7 +72,7 @@ function sources(server, core) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [out, ...rest] = process.argv.slice(2);
   let files;
-  if (rest[0] === "--sysroot") files = sysroot(rest[1], rest[2]);
+  if (rest[0] === "--sysroot") files = sysroot(rest[1], rest[2], rest[3]);
   else if (rest[0] === "--sources") files = sources(rest[1], rest[2]);
   else {
     files = {};

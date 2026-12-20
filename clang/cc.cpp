@@ -6,6 +6,7 @@
 // compile is clang's cc1 in this process, a link is lld's wasm driver.
 //
 //   cc <the options wasmplc-build gives zig cc>
+//   cc c++ <options>   as `zig c++` (a C++ profile)
 //
 // zig's headers are read at /zig/lib and its C runtime at /zig/rt, from the
 // file system the host gives (WASI). Diagnostics go to stderr as clang
@@ -121,7 +122,9 @@ int main(int argc, char **argv) {
       return i + 1 < argc ? argv[++i] : nullptr;
     };
     const char *v = nullptr;
-    if (!std::strcmp(a, "-o")) {
+    if (i == 1 && !std::strcmp(a, "c++")) {
+      rest.push_back(a); // `zig c++`: a C++ profile's key starts so
+    } else if (!std::strcmp(a, "-o")) {
       if (i + 1 < argc)
         out = argv[++i];
     } else if (starts(a, "-isystem")) {

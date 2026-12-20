@@ -26,7 +26,11 @@ The C++ checker carries a fixed set of standard headers
 `<bit>`, `<cstring>`) and every header they pull in, 818 files served from
 memory; any other standard header is "not found". A check takes about
 20 ms for a file without standard headers and under 2 s with them, almost
-all of it parsing libc++.
+all of it parsing libc++. `js/src/cpp.js` therefore keeps a preamble, as
+clangd does: the file's leading `#include <...>` lines are precompiled
+once (`check --make-pch`) and reused while they stay the same, so a check
+after the first takes about 100 ms. A missing header is still reported
+on its line.
 
 ## Identity
 
@@ -66,8 +70,10 @@ kept in memory:
 | `wasm-opt` | `js/src/wasm-opt.js`: the pass a program with Python tasks is built with, less `-Os` | - |
 
 `cc.wasm` does not reimplement zig: for each call wasmplc-build makes
-(`clang/gen-cc.mjs`'s profiles, five), it runs the compile or link zig itself
-runs, taken from `zig cc -###`, with zig's headers and C runtime. Objects
+(`clang/gen-cc.mjs`'s profiles, six), it runs the compile or link zig itself
+runs, taken from `zig cc -###`, with zig's headers and C runtime. One
+profile is C++ as `zig c++` compiles it for wasm32-wasi (`cc c++ ...`: no
+exceptions, no RTTI), with the C++ checker's standard headers. Objects
 and programs come out byte for byte as zig's (`test/cc.mjs`); a Structured
 Text program comes out byte for byte as the native build's, but for its
 build time.
@@ -79,7 +85,8 @@ native build's; it runs the same.
 
 Three packs hold the files the tools read (`tools/pack.mjs`):
 
-- `sysroot`: zig's portable C headers and the C runtime it links (`/zig`)
+- `sysroot`: zig's portable C headers, the C++ checker's standard headers
+  and the C runtime zig links (`/zig`)
 - `sources`: the C wasmplc-build compiles beside a program, with the
   embedded MicroPython (`/src`)
 - `objects`: the MicroPython VM and libm, compiled (`tools/prebuild.mjs`
@@ -127,15 +134,29 @@ accepts; `zig c++` on the same C++ programs, error by error.
 
 ## Rust: `rust/`
 
-rustc for wasm32-wasip1-threads, with LLVM's WebAssembly code generator
-(`rust/build.sh`). It runs on the threads host in `js/src/wasi.js`
-(`runWasiThreads`: every thread a worker over one shared memory, so the page
-needs cross-origin isolation for SharedArrayBuffer). The Rust checkout is
-built unchanged, with `rust/bootstrap.toml` passed to `./x`; `rust/driver/`
-is the compiler's binary, built from this repository. `test/rustc.mjs`
-compiles a `no_std` program with it to a static library whose object is the
-same as the native stage-1 rustc's, then links and runs it. Not yet in
-`dist/`.
+rustc for wasm32-wasip1-threads, with LLVM's WebAssembly code generator, and
+the Rust libraries a `no_std` program for wasm32-unknown-unknown links
+(`rust/build.sh`, at the `rust` pin in `pins.json`):
+
+| File | What | Size |
+|---|---|---:|
+| `rustc` | rustc 1.99.1, the compiler's binary (`rust/driver/`) | 89 MB (24.8 MB gzipped) |
+| `rust` | a pack of `core` and `compiler_builtins`, at `lib/rustlib/`, as rustc's sysroot `/` has them | 50 MB (15.0 MB gzipped) |
+
+The libraries are built for the WebAssembly features of the C a program is
+compiled from (`-Ctarget-cpu=mvp` with bulk-memory, sign-ext,
+mutable-globals, nontrapping-fptoint and multivalue; no reference-types), so
+a Rust program and its C glue link as one. A program is compiled with the
+same `-C` options.
+
+rustc runs on the threads host in `js/src/wasi.js` (`runWasiThreads`: every
+thread a worker over one shared memory, so a page needs cross-origin
+isolation for SharedArrayBuffer), with its sysroot at `/`: `bin/rustc` a
+symbolic link that `argv[0]` names, `lib/rustlib/` from the pack, and
+`RUSTC_ICE=0`. The Rust checkout is built unchanged, with
+`rust/bootstrap.toml` passed to `./x`. `test/rustc.mjs` compiles a program
+with the shipped files to a static library whose object is byte for byte
+the native stage-1 rustc's, then links it with `cc.wasm` and runs it.
 
 ## JavaScript: `js/`
 

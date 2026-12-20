@@ -1,7 +1,8 @@
 // The browser's `zig cc` (clang/cc.wasm) against the pinned zig itself:
 // for each profile, files compiled and linked both ways must give the same
 // bytes. The sources are a C file of each kind wasmplc-build compiles: the
-// MicroPython VM's (wasm32-wasi, -Os -g) and a freestanding one (-O2).
+// MicroPython VM's (wasm32-wasi, -Os -g) and a freestanding one (-O2); and
+// C++ with standard headers.
 //
 //   ZIG=<pinned zig> node test/cc.mjs <cc.wasm> <rt dir> [MPY embed dir]
 import { readFileSync, readdirSync, statSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -29,6 +30,10 @@ function tree(dir, prefix, into = {}) {
 const zigFiles = {};
 for (const d of ["include", "libc/include/wasm-wasi-musl", "libc/include/generic-musl"]) tree(join(lib, d), `zig/lib/${d}`, zigFiles);
 for (const name of readdirSync(rtDir)) zigFiles[`zig/rt/${name}`] = readFileSync(join(rtDir, name));
+// the C++ checker's standard headers, as the sysroot pack has them
+const headersInc = join(import.meta.dirname, "../clang/build/gen/headers.inc");
+for (const [, path] of readFileSync(headersInc, "utf8").matchAll(/^\s*\{"\/zig\/lib\/([^"]+)"/gm))
+  zigFiles[`zig/lib/${path}`] = readFileSync(join(lib, path));
 
 const work = mkdtempSync(join(tmpdir(), "cc-test-"));
 let failed = 0;
@@ -48,7 +53,8 @@ function both(args, files, output) {
   const t0 = performance.now();
   // cc.wasm compiles at "/": so does zig here, as the objects name it.
   const at = args.includes("-c") ? ["-fdebug-compilation-dir=/", "-fcoverage-compilation-dir=/"] : [];
-  execFileSync(zig, ["cc", ...args, ...at], { cwd: work, stdio: ["ignore", "ignore", "inherit"] });
+  // a C++ call starts with "c++": `zig c++`
+  execFileSync(zig, [...(args[0] === "c++" ? [] : ["cc"]), ...args, ...at], { cwd: work, stdio: ["ignore", "ignore", "inherit"] });
   const tZig = performance.now() - t0;
   const t1 = performance.now();
   const r = runWasi(cc, args, { ...zigFiles, ...files }, { root: true });
@@ -112,6 +118,20 @@ __attribute__((export_name("scan"))) void scan(void) {
   const r = both(["--target=wasm32-freestanding", "-O2", FEATURES, "-c", "prog.c", "-o", "prog.o"], { "prog.c": st }, "prog.o");
   const l = both([`--target=wasm32-freestanding`, FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,-z,stack-size=32768", "-o", "prog.wasm", "prog.o"], { "prog.o": r.theirs }, "prog.wasm");
   say(same(l.theirs, l.mine), "debug link (names kept), the same program", l.ms + (l.r.code ? `\n${l.r.stderr}` : ""));
+}
+
+// ---- C++, with standard headers, linked freestanding ----
+{
+  const cpp = `#include <array>
+#include <algorithm>
+#include <cstdint>
+struct OnDelay { uint32_t t = 0; bool q = false; void run(bool in, uint32_t dt, uint32_t pt) { t = in ? std::min(t + dt, pt) : 0; q = in && t >= pt; } };
+static OnDelay timers[2];
+std::array<int, 4> steps{1, 2, 3, 4};
+extern "C" __attribute__((export_name("scan"))) int scan(int dt) { timers[0].run(dt > 0, dt, 500); return timers[0].q + *std::max_element(steps.begin(), steps.end()); }
+`;
+  const r = both(["c++", "--target=wasm32-wasi", "-O2", FEATURES, "-fno-exceptions", "-fno-rtti", "-c", "prog.cpp", "-o", "cpp.o"], { "prog.cpp": cpp }, "cpp.o");
+  say(same(r.theirs, r.mine), "C++ compile (zig c++), the same object", r.ms + (r.r.code ? `\n${r.r.stderr}` : ""));
 }
 
 // ---- the MicroPython VM, as a build with Python tasks compiles it ----

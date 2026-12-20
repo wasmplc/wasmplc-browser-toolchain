@@ -2,11 +2,12 @@
 // runWasiThreads (js/src/wasi.js), a worker per thread, its files in memory,
 // laid out as its sysroot (bin/rustc, lib/rustlib/<target>) at "/".
 //
-//   [CC_WASM=<cc.wasm>] [WASM_LD=<wasm-ld>] node test/rustc.mjs <rustc.wasm> <Rust checkout> [target]
+//   [CC_WASM=<cc.wasm>] [WASM_LD=<wasm-ld>] [RUST_PACK=<rust.pack>] node test/rustc.mjs <rustc.wasm> <Rust checkout> [target]
 //
 // The Rust libraries for the target come from the checkout's stage-1
-// sysroot (rust/bootstrap.toml), and the program's object must be the same
-// bytes as that stage-1 rustc's. With CC_WASM (clang/cc.wasm), the program
+// sysroot (rust/bootstrap.toml), or from RUST_PACK (tools/pack.mjs: what
+// a browser is given), and the program's object must be the same bytes as
+// that stage-1 rustc's. With CC_WASM (clang/cc.wasm), the program
 // is linked in WebAssembly too - C glue exporting its function, both through
 // cc's wasm32-freestanding compile and link - and run; with WASM_LD, linked
 // by it and run.
@@ -38,7 +39,20 @@ function tree(dir, prefix, into = {}) {
   }
   return into;
 }
-const sysroot = tree(libs, `lib/rustlib/${target}`);
+// a pack (tools/pack.mjs): "WPK1", u32 index length, the index, the files
+function unpack(bytes) {
+  const n = bytes.readUInt32LE(4);
+  let at = 8 + n;
+  const files = {};
+  for (const [path, size] of JSON.parse(bytes.subarray(8, 8 + n).toString())) files[path] = bytes.subarray(at, (at += size));
+  return files;
+}
+const sysroot = process.env.RUST_PACK ? unpack(readFileSync(process.env.RUST_PACK)) : tree(libs, `lib/rustlib/${target}`);
+// for WebAssembly, the features the Rust libraries and a program's C are
+// built with (rust/bootstrap.toml.in, clang/gen-cc.mjs)
+const CPU = target === "wasm32-unknown-unknown"
+  ? ["-Ctarget-cpu=mvp", "-Ctarget-feature=+bulk-memory,+sign-ext,+mutable-globals,+nontrapping-fptoint,+multivalue"]
+  : [];
 
 let failed = false;
 const check = (name, ok, detail = "") => {
@@ -67,7 +81,7 @@ check("rustc -vV", v.code === 0 && /^host: wasm32-wasip1-threads$/m.test(v.stdou
 
 const fs = newFs();
 fs.files.set("program.rs", new TextEncoder().encode(PROGRAM));
-const c = await run(["--target", target, "--crate-type", "staticlib", "-O", "-Ccodegen-units=1", "-o", "/program.a", "/program.rs"], fs);
+const c = await run(["--target", target, "--crate-type", "staticlib", "-O", "-Ccodegen-units=1", ...CPU, "-o", "/program.a", "/program.rs"], fs);
 const lib = c.out["program.a"];
 check("compile to a staticlib", c.code === 0 && lib, lib ? `${c.ms} ms, ${lib.length} B` : c.stderr.trim().slice(0, 600));
 
@@ -88,7 +102,7 @@ if (lib) {
   mkdirSync(join(work, "native"));
   const native = join(work, "native/program.a");
   execFileSync(join(rustDir, "build/x86_64-unknown-linux-gnu/stage1/bin/rustc"), ["--target", target, "--crate-type", "staticlib",
-    "-O", "-Ccodegen-units=1", `--remap-path-prefix=${work}=`, "-o", native, join(work, "program.rs")]);
+    "-O", "-Ccodegen-units=1", ...CPU, `--remap-path-prefix=${work}=`, "-o", native, join(work, "program.rs")]);
   const [a, b] = [object(mine), object(native)];
   check("the same object as the stage-1 rustc", a && b && a.equals(b), a ? `${a.length} B` : "");
 

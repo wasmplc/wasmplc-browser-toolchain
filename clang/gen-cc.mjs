@@ -1,6 +1,6 @@
 // Generates what cc.cpp builds in, from the pinned zig: for each way
-// wasmplc-build calls `zig cc` (PROFILES), the command zig itself runs for it
-// (`zig cc -###`) - clang's cc1 for a compile, wasm-ld for a link - with
+// wasmplc-build calls `zig cc` (PROFILES), and C++ as `zig c++`, the command
+// zig itself runs for it (`zig cc -###`) - clang's cc1 for a compile, wasm-ld for a link - with
 // slots where each call's own files and options go:
 //
 //   cc.inc   the profiles: their `zig cc` options (the key a call is
@@ -33,6 +33,11 @@ const PROFILES = [
   // VM raises) as wasm exceptions (wasm_eh.rs's EH_CFLAGS and EH_WASM_STACK)
   ["--target=wasm32-wasi", "-Os", "-g", "-mexception-handling", "-mllvm", "-wasm-enable-sjlj", "-c"],
   ["--target=wasm32-wasi", "-lc", "-mexec-model=reactor", "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,-z,stack-size=32768"],
+  // C++, as `zig c++` compiles it (a profile that starts with "c++"): for
+  // wasm32-wasi, where libc++'s headers are, no exceptions or RTTI; the
+  // object links as freestanding code (the link profile above) while it
+  // calls no C library
+  ["c++", "--target=wasm32-wasi", "-O2", FEATURES, "-fno-exceptions", "-fno-rtti", "-c"],
 ];
 
 const lib = join(dirname(zig), "lib");
@@ -40,12 +45,15 @@ const work = join(out, "work");
 rmSync(work, { recursive: true, force: true });
 mkdirSync(work);
 writeFileSync(join(work, "in.c"), "int f(void) { return 0; }\n");
+writeFileSync(join(work, "in.cpp"), "int f() { return 0; }\n");
 writeFileSync(join(work, "obj.o"), "");
 mkdirSync(join(out, "rt"), { recursive: true });
 
-// The command zig prints for `args` (-### writes it to stderr), as argv.
+// The command zig prints for `args` (-### writes it to stderr), as argv:
+// `zig c++` for args that start with "c++", else `zig cc`.
 function zigCommand(args, tool) {
-  const said = spawnSync(zig, ["cc", ...args, "-###"], { cwd: work, encoding: "utf8" }).stderr + "";
+  const driver = args[0] === "c++" ? ["c++", ...args.slice(1)] : ["cc", ...args];
+  const said = spawnSync(zig, [...driver, "-###"], { cwd: work, encoding: "utf8" }).stderr + "";
   const line = said.split("\n").find((l) => (tool === "cc1" ? l.includes('"-cc1"') : l.startsWith("wasm-ld ")));
   if (!line) throw new Error(`zig cc ${args.join(" ")} -### printed no ${tool} command:\n${said}`);
   return tool === "cc1"
@@ -71,13 +79,14 @@ const profiles = PROFILES.map((profile) => {
       return a;
     });
   } else {
-    const argv = zigCommand([...profile, "-isystem", "/@SYS@", "-D@DI@", "in.c", "-o", "out.o"], "cc1");
+    const input = profile[0] === "c++" ? "in.cpp" : "in.c";
+    const argv = zigCommand([...profile, "-isystem", "/@SYS@", "-D@DI@", input, "-o", "out.o"], "cc1");
     cmd = [];
     for (let i = argv.indexOf("-cc1") + 1; i < argv.length; i++) {
       const a = argv[i];
       if (a === "-isystem" && argv[i + 1] === "/@SYS@") { cmd.push("@SYS@"); i++; continue; }
       if (a === "-D" && argv[i + 1] === "@DI@") { cmd.push("@DI@"); i++; continue; }
-      if (a === "in.c") cmd.push(argv[i - 1] === "-main-file-name" ? "@MAIN@" : "@IN@");
+      if (a === input) cmd.push(argv[i - 1] === "-main-file-name" ? "@MAIN@" : "@IN@");
       else if (a === "out.o") cmd.push("@OUT@");
       else if (a.endsWith("=" + work)) cmd.push(a.slice(0, -work.length) + "@CWD@");
       else if (a.startsWith(lib + "/")) cmd.push("/zig/lib/" + a.slice(lib.length + 1));

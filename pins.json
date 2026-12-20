@@ -16,9 +16,13 @@
     "version": "29.0"
   },
   "wasmplc-server": {
-    "revision": "d12d5fa8d20deef2b1e3af9b2ccf78a6e464bde1"
+    "revision": "c26aba6b5a6b4a2fa96b72a9eec98381fae22ece"
   },
   "wasmplc-core": {
-    "revision": "f4a7f15d249284e5440af52447e5edd70322f66e"
+    "revision": "97ccc01bf581483b0391ee603efc6dfebee5173e"
+  },
+  "rust": {
+    "revision": "58cf8f9c35b355199727627d07ae34a4e2846d67",
+    "version": "1.99.1"
   }
 }
