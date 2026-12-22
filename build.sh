@@ -62,17 +62,7 @@ at_pin rust "$RUST_DIR" "$(pin .rust.revision)"
 B=$HERE/target/checkers
 rm -rf "$B" dist && mkdir -p "$B/iecf" dist
 
-# Structured Text: iecf's check, from the checkout (iecf/Cargo.toml).
-ln -sfn "$IECF_DIR" .iecf
-cargo build --quiet --locked -p iecf-checker --target wasm32-unknown-unknown --profile wasm
-cp target/wasm32-unknown-unknown/wasm/iecf_checker.wasm "$B/iecf/checker.wasm"
-# Its version and commit, as `iecf --version` gives them (0.0.1+b82f0f1a1eb6):
-# the checker computes them from the checkout as the binary does.
-v=$(node -e "
-  const x=new WebAssembly.Instance(new WebAssembly.Module(require('fs').readFileSync('$B/iecf/checker.wasm')),{}).exports;
-  const n=x.iecf_version(); console.log(new TextDecoder().decode(new Uint8Array(x.memory.buffer,x.iecf_result(),n)))")
-printf '{"compiler":"iecf","version":"%s","commit":"%s"}\n' "${v%%+*}" "${v#*+}" > "$B/iecf/identity.json"
-
+IECF_DIR="$IECF_DIR" iecf/build.sh "$B/iecf"
 micropython/build.sh "$B/micropython"
 aro/build.sh "$B/c"
 clang/build.sh "$B/cpp"

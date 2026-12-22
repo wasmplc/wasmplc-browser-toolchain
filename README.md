@@ -129,6 +129,10 @@ at another commit or with uncommitted changes:
 
 `UNPINNED=1` builds from the checkouts as they are, for development.
 
+`iecf/build.sh <dir>` builds iecf's checker alone, in seconds, from any
+iecf commit (`IECF_DIR`): what wasmplc-server's package ships beside the
+iecf it is built from.
+
 Needs Rust with the `wasm32-unknown-unknown` and `wasm32-wasip1` targets, make and a C compiler
 (MicroPython's generated headers), CMake and Ninja (LLVM), Node 22, and
 optionally `wasm-opt`. `clang/build.sh` downloads wasi-sdk (pinned) and
