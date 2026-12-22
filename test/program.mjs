@@ -54,6 +54,12 @@ const PROGRAMS = {
     files: { "program.st": "", "main.py": PY, "wasmplc.json": config },
     args: (at) => [at("program.st"), "--config", at("wasmplc.json"), "--py", at("main.py")],
   },
+  // Wasm 3.0's exceptions are the default since 2026-12-22; a project may
+  // still choose the legacy form.
+  "MicroPython, legacy exceptions": {
+    files: { "program.st": "", "main.py": PY, "wasmplc.json": config },
+    args: (at) => [at("program.st"), "--config", at("wasmplc.json"), "--py", at("main.py"), "--exceptions", "legacy"],
+  },
 };
 
 let failed = 0;

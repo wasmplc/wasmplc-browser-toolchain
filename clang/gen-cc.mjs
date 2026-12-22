@@ -26,6 +26,8 @@ const FEATURES = "-mcpu=mvp+bulk_memory+sign_ext+mutable_globals+nontrapping_fpt
 // The heap's bounds, exported since 2026-12-21 (compile.rs's
 // HEAP_BOUNDS_EXPORTS): where WAMR ends the memory it shrinks.
 const HEAP_BOUNDS = ["-Wl,--export=__heap_base", "-Wl,--export=__data_end"];
+// setjmp/longjmp as wasm exceptions, in either form.
+const EH = ["-mexception-handling", "-mllvm", "-wasm-enable-sjlj"];
 const PROFILES = [
   // a program without Python: wasm32-freestanding, no libc
   ["--target=wasm32-freestanding", "-O2", FEATURES, "-c"],
@@ -38,8 +40,12 @@ const PROFILES = [
   ["--target=wasm32-freestanding", FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,--strip-all", "-Wl,-z,stack-size=8192", ...HEAP_BOUNDS],
   ["--target=wasm32-freestanding", FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,-z,stack-size=8192", ...HEAP_BOUNDS],
   // with Python tasks: wasm32-wasi, wasi-libc, setjmp/longjmp (how Python's
-  // VM raises) as wasm exceptions (wasm_eh.rs's EH_CFLAGS and EH_WASM_STACK)
-  ["--target=wasm32-wasi", "-Os", "-g", "-mexception-handling", "-mllvm", "-wasm-enable-sjlj", "-c"],
+  // VM raises) as wasm exceptions (wasm_eh.rs's ExceptionForm::cflags and
+  // EH_WASM_STACK). In Wasm 3.0's form (try_table, exnref), the default
+  // since 2026-12-22, and in the legacy form (try, delegate), which a
+  // project still chooses with `"exceptions": "legacy"` or --exceptions.
+  ["--target=wasm32-wasi", "-Os", "-g", ...EH, "-mllvm", "-wasm-use-legacy-eh=false", "-c"],
+  ["--target=wasm32-wasi", "-Os", "-g", ...EH, "-c"],
   ["--target=wasm32-wasi", "-lc", "-mexec-model=reactor", "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,-z,stack-size=32768"],
   ["--target=wasm32-wasi", "-lc", "-mexec-model=reactor", "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,-z,stack-size=32768", ...HEAP_BOUNDS],
   // C++, as `zig c++` compiles it (a profile that starts with "c++"): for

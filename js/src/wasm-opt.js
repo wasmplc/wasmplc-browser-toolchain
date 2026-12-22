@@ -22,6 +22,10 @@ const FEATURES = {
   "nontrapping-float-to-int": "NontrappingFPToInt",
   "sign-ext": "SignExt",
   "exception-handling": "ExceptionHandling",
+  // with exception-handling, Wasm 3.0's exceptions (exnref is a reference
+  // type): wasmplc-build asks for both since 2026-12-22 (wasm_eh.rs's
+  // ExceptionForm::wasm_opt_features)
+  "reference-types": "ReferenceTypes",
 };
 
 /** The passes run as options of their own, in the order given. */

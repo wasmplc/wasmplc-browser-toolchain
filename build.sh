@@ -93,7 +93,8 @@ cp "$B/micropython/mpy-cross.wasm" "$B/cpp/cc.wasm" "$T/"
 node tools/pack.mjs "$T/sysroot.pack" --sysroot "$(dirname "$ZIG")/lib" "$B/cpp/rt" clang/build/gen/headers.inc
 node tools/pack.mjs "$T/sources.pack" --sources "$SERVER_DIR" "$CORE_DIR"
 tools/binaryen.sh "$T/binaryen.js"
-node tools/prebuild.mjs "$T"
+# Wasm 3.0 exceptions (exnref) in Node 22 are behind a flag; Node 24 has them.
+node --experimental-wasm-exnref tools/prebuild.mjs "$T"
 # In dist/ by content: iecf's as iecf-cli, beside iecf's checker.
 : > "$B/build-files"
 for f in wasmplc-build.wasm cc.wasm iecf.wasm mpy-cross.wasm binaryen.js sysroot.pack sources.pack objects.pack; do

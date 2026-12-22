@@ -84,7 +84,14 @@ SOURCE_DATE_EPOCH: "1767225600" } })` sets it.
 
 A MicroPython program is built with MicroPython's setjmp/longjmp as
 WebAssembly exceptions, as wasmplc-build builds every program with Python
-tasks, and optimized by Binaryen's `-Os`. Binaryen is the one tool not
+tasks, and optimized by Binaryen's `-Os`. The exceptions are in Wasm 3.0's
+form (`try_table`, `exnref`) by default since 2026-12-22, and in the legacy
+form (`try`, `delegate`) for a project that says `"exceptions": "legacy"`
+or is built with `--exceptions legacy`: `cc.wasm` has a compile profile for
+each, and `wasm-opt.js` enables reference types for the first, as
+wasmplc-build asks. Node 22 runs Wasm 3.0 exceptions only with
+`--experimental-wasm-exnref` (Node 24 without), so the tests that run a
+program pass it. Binaryen is the one tool not
 built here: `tools/binaryen.sh` takes `binaryen.js` from Binaryen's npm
 package, at the version and the SHA-512 in `pins.json`. A page needs it only
 for a program with Python tasks or a debug build.
@@ -104,7 +111,7 @@ Three packs hold the files the tools read (`tools/pack.mjs`):
 ```sh
 ./build.sh          # -> dist/<name>-<hash>.wasm|.pack, dist/manifest.json
 node test/run.mjs   # each checker against its native compiler
-ZIG=... node test/cc.mjs target/checkers/cpp/cc.wasm target/checkers/cpp/rt
+ZIG=... node --experimental-wasm-exnref test/cc.mjs target/checkers/cpp/cc.wasm target/checkers/cpp/rt
                     # cc.wasm against zig cc
 WASMPLC_BUILD=<native wasmplc-build> node test/program.mjs target/checkers/build target/checkers/build/binaryen.js
                     # whole programs against the native build's
