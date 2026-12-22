@@ -23,16 +23,25 @@ mkdirSync(out, { recursive: true });
 
 // wasmplc-build's compile_wasm calls.
 const FEATURES = "-mcpu=mvp+bulk_memory+sign_ext+mutable_globals+nontrapping_fptoint+multivalue";
+// The heap's bounds, exported since 2026-12-21 (compile.rs's
+// HEAP_BOUNDS_EXPORTS): where WAMR ends the memory it shrinks.
+const HEAP_BOUNDS = ["-Wl,--export=__heap_base", "-Wl,--export=__data_end"];
 const PROFILES = [
   // a program without Python: wasm32-freestanding, no libc
   ["--target=wasm32-freestanding", "-O2", FEATURES, "-c"],
   ["--target=wasm32-freestanding", FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,--strip-all", "-Wl,-z,stack-size=32768"],
   // a debug build: the names kept, for the debugger
   ["--target=wasm32-freestanding", FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,-z,stack-size=32768"],
+  // the same two as wasmplc-build links them since: an iecf program's 8 KB
+  // stack (compilers.rs, stack_bytes) and the heap's bounds. The two above
+  // stay: a C, C++ or Rust program is linked with them.
+  ["--target=wasm32-freestanding", FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,--strip-all", "-Wl,-z,stack-size=8192", ...HEAP_BOUNDS],
+  ["--target=wasm32-freestanding", FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,-z,stack-size=8192", ...HEAP_BOUNDS],
   // with Python tasks: wasm32-wasi, wasi-libc, setjmp/longjmp (how Python's
   // VM raises) as wasm exceptions (wasm_eh.rs's EH_CFLAGS and EH_WASM_STACK)
   ["--target=wasm32-wasi", "-Os", "-g", "-mexception-handling", "-mllvm", "-wasm-enable-sjlj", "-c"],
   ["--target=wasm32-wasi", "-lc", "-mexec-model=reactor", "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,-z,stack-size=32768"],
+  ["--target=wasm32-wasi", "-lc", "-mexec-model=reactor", "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,-z,stack-size=32768", ...HEAP_BOUNDS],
   // C++, as `zig c++` compiles it (a profile that starts with "c++"): for
   // wasm32-wasi, where libc++'s headers are, no exceptions or RTTI; the
   // object links as freestanding code (the link profile above) while it

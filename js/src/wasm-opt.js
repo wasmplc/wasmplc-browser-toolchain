@@ -1,29 +1,66 @@
-// wasm-opt for the build in the browser: the one call a build of a program
-// with Python tasks makes (wasmplc-build's wasm_eh_pass), of which this
-// does what the program needs: --strip-dwarf, the DWARF sections dropped.
-// -Os is an optimization and left out - the program runs the same, larger
-// and slower than with -Os. Any other call is refused: only Binaryen does
-// that.
+// wasm-opt for the build in the browser: Binaryen itself, as binaryen.js
+// (the npm package, at pins.json's version), given the calls wasmplc-build
+// makes of the wasm-opt command. The same Binaryen with the same passes, so
+// a program comes out byte for byte as the native build's
+// (test/program.mjs).
 //
-//   wasmOpt(argv, fs) -> { code, stdout, stderr }   argv without "wasm-opt"
+// Until 2026-12-22 this only dropped the DWARF sections and left -Os out: a
+// program with Python tasks was about 15% larger than the native build's,
+// and the calls wasmplc-build has made since (--skip-pass, --metrics,
+// --remove-exports) were refused.
+//
+//   wasmOpt(argv, fs, binaryen) -> { code, stdout, stderr }
+//     argv without "wasm-opt"; binaryen: binaryen.js's default export
+//
+// An option it does not know is refused, never ignored: a program built
+// with a pass left out would run, and be another program than the one the
+// native build makes.
 
-/** The options wasm_eh_pass gives, besides the input and -o output. */
-const KNOWN = new Set(["--strip-dwarf", "-Os", "-g"]);
+/** The command's --enable- options and binaryen.js's names for them. */
+const FEATURES = {
+  "bulk-memory": "BulkMemory",
+  "nontrapping-float-to-int": "NontrappingFPToInt",
+  "sign-ext": "SignExt",
+  "exception-handling": "ExceptionHandling",
+};
+
+/** The passes run as options of their own, in the order given. */
+const PASSES = new Set(["strip-dwarf", "remove-exports"]);
 
 /**
  * @param {string[]} argv
  * @param {{ files: Map<string, Uint8Array> }} fs
+ * @param {any} [binaryen]
  */
-export function wasmOpt(argv, fs) {
+export function wasmOpt(argv, fs, binaryen) {
   const refuse = (why) => ({ code: 1, stdout: "", stderr: `wasm-opt (browser): ${why}\n` });
+  if (!binaryen) return refuse("a program with Python tasks, or a debug build, needs Binaryen: give build() its binaryen.js (tools.binaryen)");
   let input, output;
-  let strip = false;
+  let names = false;
+  let optimize = false;
+  let metrics = false;
+  let features = 0;
+  const passes = [];
+  const skip = [];
+  const given = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "-o") output = argv[++i];
-    else if (a === "--strip-dwarf") strip = true;
-    else if (KNOWN.has(a) || a.startsWith("--enable-")) continue;
-    else if (a.startsWith("-")) return refuse(`${a} needs Binaryen, which the browser does not have (only the pass a Python program's build makes runs here)`);
+    else if (a === "-g") names = true;
+    else if (a === "-Os") {
+      optimize = true;
+      passes.push("-Os");
+    } else if (a === "--metrics") metrics = true;
+    else if (a.startsWith("--skip-pass=")) skip.push(a.slice("--skip-pass=".length));
+    else if (a.startsWith("--pass-arg=")) {
+      const [key, ...value] = a.slice("--pass-arg=".length).split("@");
+      given.push([key, value.join("@")]);
+    } else if (a.startsWith("--enable-")) {
+      const feature = binaryen.Features[FEATURES[a.slice("--enable-".length)]];
+      if (feature === undefined) return refuse(`${a}: not a feature this knows`);
+      features |= feature;
+    } else if (PASSES.has(a.slice(2)) && a.startsWith("--")) passes.push(a.slice(2));
+    else if (a.startsWith("-")) return refuse(`${a}: not an option this knows`);
     else if (input) return refuse("one input");
     else input = a;
   }
@@ -31,53 +68,41 @@ export function wasmOpt(argv, fs) {
   const key = (p) => p.replace(/^\/+/, "");
   const bytes = fs.files.get(key(input));
   if (!bytes) return refuse(`${input}: no such file`);
-  const result = strip ? withoutDwarf(bytes) : bytes;
-  if (!result) return refuse(`${input}: not a WebAssembly file`);
-  fs.files.set(key(output), result);
-  return { code: 0, stdout: "", stderr: "" };
-}
 
-/**
- * A WebAssembly file without its DWARF custom sections (.debug_*), or null
- * for one that is not.
- * @param {Uint8Array} b
- */
-export function withoutDwarf(b) {
-  if (b.length < 8 || b[0] !== 0 || b[1] !== 0x61 || b[2] !== 0x73 || b[3] !== 0x6d) return null;
-  const parts = [b.subarray(0, 8)];
-  let at = 8;
-  const leb = () => {
-    let v = 0;
-    let shift = 0;
-    let byte;
-    do {
-      byte = b[at++];
-      v += (byte & 0x7f) * 2 ** shift;
-      shift += 7;
-    } while (byte & 0x80);
-    return v;
-  };
-  const dec = new TextDecoder();
-  while (at < b.length) {
-    const start = at;
-    const id = b[at++];
-    const size = leb();
-    const body = at;
-    const end = body + size;
-    if (end > b.length) return null;
-    let keep = true;
-    if (id === 0) {
-      const n = leb();
-      keep = !dec.decode(b.subarray(at, at + n)).startsWith(".debug");
+  // binaryen.js keeps its options for the whole library, not a module: each
+  // call sets every one it uses.
+  binaryen.setDebugInfo(names);
+  binaryen.setOptimizeLevel(optimize ? 2 : 0);
+  binaryen.setShrinkLevel(optimize ? 1 : 0);
+  // What the command does when it optimizes, and the library only if asked.
+  binaryen.setGenerateStackIR(optimize);
+  binaryen.setOptimizeStackIR(optimize);
+  binaryen.clearPassesToSkip();
+  for (const pass of skip) binaryen.addPassToSkip(pass);
+  for (const [k, v] of given) binaryen.setPassArgument(k, v);
+  let module;
+  try {
+    module = binaryen.readBinary(bytes);
+    // Beside the module's own: the command adds to what the file says it uses.
+    module.setFeatures(module.getFeatures() | features);
+    for (const pass of passes) {
+      if (pass === "-Os") module.optimize();
+      else module.runPasses([pass]);
     }
-    if (keep) parts.push(b.subarray(start, end));
-    at = end;
+    // Of the command's counts, the one wasmplc-build reads: whether the
+    // program grows its memory. The library prints them to the console,
+    // where nobody here can read them.
+    if (metrics) {
+      const grows = module.emitText().match(/\(memory\.grow\b/g)?.length ?? 0;
+      return { code: 0, stdout: grows ? ` MemoryGrow     : ${grows}\n` : "", stderr: "" };
+    }
+    fs.files.set(key(output), new Uint8Array(module.emitBinary()));
+    return { code: 0, stdout: "", stderr: "" };
+  } catch (e) {
+    return refuse(`${input}: ${e?.message ?? e}`);
+  } finally {
+    module?.dispose();
+    for (const [k] of given) binaryen.setPassArgument(k, null);
+    binaryen.clearPassesToSkip();
   }
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let o = 0;
-  for (const p of parts) {
-    out.set(p, o);
-    o += p.length;
-  }
-  return out;
 }

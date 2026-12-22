@@ -17,6 +17,7 @@ if (!zig) throw new Error("ZIG=<the pinned zig>");
 const lib = join(dirname(zig), "lib");
 const cc = new WebAssembly.Module(readFileSync(ccPath));
 const FEATURES = "-mcpu=mvp+bulk_memory+sign_ext+mutable_globals+nontrapping_fptoint+multivalue";
+const HEAP_BOUNDS = ["-Wl,--export=__heap_base", "-Wl,--export=__data_end"];
 
 // Every file under dir, keyed under prefix.
 function tree(dir, prefix, into = {}) {
@@ -118,6 +119,14 @@ __attribute__((export_name("scan"))) void scan(void) {
   const r = both(["--target=wasm32-freestanding", "-O2", FEATURES, "-c", "prog.c", "-o", "prog.o"], { "prog.c": st }, "prog.o");
   const l = both([`--target=wasm32-freestanding`, FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,-z,stack-size=32768", "-o", "prog.wasm", "prog.o"], { "prog.o": r.theirs }, "prog.wasm");
   say(same(l.theirs, l.mine), "debug link (names kept), the same program", l.ms + (l.r.code ? `\n${l.r.stderr}` : ""));
+}
+
+// ---- both links as wasmplc-build makes them since 2026-12-21: an iecf
+// program's 8 KB stack, and the heap's bounds exported ----
+for (const names of [[], ["-Wl,--strip-all"]]) {
+  const r = both(["--target=wasm32-freestanding", "-O2", FEATURES, "-c", "prog.c", "-o", "prog.o"], { "prog.c": st }, "prog.o");
+  const l = both([`--target=wasm32-freestanding`, FEATURES, "-nostdlib", "-Wl,--no-entry", ...names, "-Wl,-z,stack-size=8192", ...HEAP_BOUNDS, "-o", "prog.wasm", "prog.o"], { "prog.o": r.theirs }, "prog.wasm");
+  say(same(l.theirs, l.mine), `link with the heap's bounds${names.length ? "" : " (names kept)"}, the same program`, l.ms + (l.r.code ? `\n${l.r.stderr}` : ""));
 }
 
 // ---- C++, with standard headers, linked freestanding ----

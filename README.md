@@ -67,21 +67,27 @@ kept in memory:
 | `iecf` | iecf's command-line compiler, for wasm32-wasip1 | 3.7 MB |
 | `mpy-cross` | MicroPython's compiler, whole (`micropython/build.sh`) | 330 KB |
 | `zig cc` | `clang/cc.wasm`: clang with the WebAssembly code generator, and lld's wasm linker | 41 MB (14.6 MB gzipped) |
-| `wasm-opt` | `js/src/wasm-opt.js`: the pass a program with Python tasks is built with, less `-Os` | - |
+| `wasm-opt` | `binaryen.js`, Binaryen's own library for the browser (`js/src/wasm-opt.js` gives it the command's calls) | 13.5 MB (2.6 MB gzipped) |
 
 `cc.wasm` does not reimplement zig: for each call wasmplc-build makes
 (`clang/gen-cc.mjs`'s profiles, six), it runs the compile or link zig itself
 runs, taken from `zig cc -###`, with zig's headers and C runtime. One
 profile is C++ as `zig c++` compiles it for wasm32-wasi (`cc c++ ...`: no
 exceptions, no RTTI), with the C++ checker's standard headers. Objects
-and programs come out byte for byte as zig's (`test/cc.mjs`); a Structured
-Text program comes out byte for byte as the native build's, but for its
-build time.
+and programs come out byte for byte as zig's (`test/cc.mjs`).
+
+**A program is the native build's to the byte**, Structured Text and
+MicroPython (`test/program.mjs`), when both are given the same
+`SOURCE_DATE_EPOCH`: the time a program says it was built is the one thing
+in it that is not the same for the same source. `build(..., { env: {
+SOURCE_DATE_EPOCH: "1767225600" } })` sets it.
 
 A MicroPython program is built with MicroPython's setjmp/longjmp as
 WebAssembly exceptions, as wasmplc-build builds every program with Python
-tasks. Without `-Os`, a MicroPython program is about 15% larger than the
-native build's; it runs the same.
+tasks, and optimized by Binaryen's `-Os`. Binaryen is the one tool not
+built here: `tools/binaryen.sh` takes `binaryen.js` from Binaryen's npm
+package, at the version and the SHA-512 in `pins.json`. A page needs it only
+for a program with Python tasks or a debug build.
 
 Three packs hold the files the tools read (`tools/pack.mjs`):
 
@@ -100,6 +106,8 @@ Three packs hold the files the tools read (`tools/pack.mjs`):
 node test/run.mjs   # each checker against its native compiler
 ZIG=... node test/cc.mjs target/checkers/cpp/cc.wasm target/checkers/cpp/rt
                     # cc.wasm against zig cc
+WASMPLC_BUILD=<native wasmplc-build> node test/program.mjs target/checkers/build target/checkers/build/binaryen.js
+                    # whole programs against the native build's
 ```
 
 `build.sh` also runs `tools/prebuild.mjs`, which builds a Structured Text
@@ -181,7 +189,8 @@ fs.files.get("work/main.wasm");
 ```
 
 `tools` holds the compiled modules (`WebAssembly.Module`): `build`, `cc`,
-`iecf` and `mpyCross`.
+`iecf` and `mpyCross`, and `binaryen`, the default export of the release's
+`binaryen-<hash>.js` (`(await import(url)).default`).
 
 `loadChecker` goes through the cache and returns null when the checker does
 not match `server`, the identity of the toolchain it should correspond to.

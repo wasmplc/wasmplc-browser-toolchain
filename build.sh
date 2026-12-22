@@ -3,7 +3,8 @@
 # pins.json into dist/:
 #   dist/<name>-<hash>.wasm   each checker, its identity inside
 #   dist/<name>-<hash>.wasm|.pack  the build in the browser (js/src/build.js):
-#                             wasmplc-build, cc, iecf, mpy-cross, and the
+#                             wasmplc-build, cc, iecf, mpy-cross, binaryen
+#                             (.js: Binaryen's own build, tools/binaryen.sh), and the
 #                             files they read - sysroot (zig's headers and C
 #                             runtime), sources (the C a build compiles
 #                             beside a program), objects (the Python VM and
@@ -101,10 +102,11 @@ cp "$IECF_DIR/target/wasm32-wasip1/release/iecf.wasm" "$T/"
 cp "$B/micropython/mpy-cross.wasm" "$B/cpp/cc.wasm" "$T/"
 node tools/pack.mjs "$T/sysroot.pack" --sysroot "$(dirname "$ZIG")/lib" "$B/cpp/rt" clang/build/gen/headers.inc
 node tools/pack.mjs "$T/sources.pack" --sources "$SERVER_DIR" "$CORE_DIR"
+tools/binaryen.sh "$T/binaryen.js"
 node tools/prebuild.mjs "$T"
 # In dist/ by content: iecf's as iecf-cli, beside iecf's checker.
 : > "$B/build-files"
-for f in wasmplc-build.wasm cc.wasm iecf.wasm mpy-cross.wasm sysroot.pack sources.pack objects.pack; do
+for f in wasmplc-build.wasm cc.wasm iecf.wasm mpy-cross.wasm binaryen.js sysroot.pack sources.pack objects.pack; do
   sha=$(sha256sum "$T/$f" | cut -d' ' -f1)
   stem=${f%.*}
   [ "$stem" = iecf ] && stem=iecf-cli

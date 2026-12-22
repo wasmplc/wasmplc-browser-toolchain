@@ -1,8 +1,12 @@
 // A program built in the browser: wasmplc-build itself, built for WASI, on
 // a file system in memory, running the tools it calls - zig cc, iecf,
 // mpy-cross - as their WebAssembly builds on the same files, and wasm-opt
-// as wasm-opt.js (the pass a Python program's build makes). wasmplc-build
-// asks for each tool through the `wasmplc_host` import.
+// as Binaryen's own library (wasm-opt.js). wasmplc-build asks for each tool
+// through the `wasmplc_host` import.
+//
+// With SOURCE_DATE_EPOCH in `env` (seconds since 1970) the module carries
+// that time, and is byte for byte the one the native wasmplc-build makes of
+// the same files with the same SOURCE_DATE_EPOCH (test/program.mjs).
 //
 //   const fs = newFs();          // the toolchain's files, then the program's
 //   addTree(fs, "zig/lib", files) ...
@@ -26,9 +30,10 @@ const ZIG_VERSION = "0.17.1";
 
 /**
  * @typedef {{ build: WebAssembly.Module, cc: WebAssembly.Module, iecf: WebAssembly.Module,
- *   mpyCross?: WebAssembly.Module }} Tools
+ *   mpyCross?: WebAssembly.Module, binaryen?: any }} Tools
  *   wasmplc-build, the browser's zig cc (clang/cc.wasm), iecf's compiler,
- *   and for Python programs mpy-cross
+ *   and for Python programs mpy-cross and Binaryen (the default export of
+ *   the release's binaryen .js file)
  */
 
 /**
@@ -96,7 +101,7 @@ export function build(tools, fs, args, { env = {}, log } = {}) {
     if (name === "mpy-cross" && tools.mpyCross) return tool(tools.mpyCross, rest);
     if (name === "wasm-opt") {
       log?.(`wasm-opt ${rest.join(" ")}`);
-      return wasmOpt(rest, fs);
+      return wasmOpt(rest, fs, tools.binaryen);
     }
     return { error: `${program}: no such tool in the browser` };
   };

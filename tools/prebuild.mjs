@@ -6,16 +6,19 @@
 // their names (the build's keys) are the ones the build looks for.
 //
 //   node tools/prebuild.mjs <dir>   reads <dir>/{wasmplc-build,cc,iecf,
-//                                   mpy-cross}.wasm, sysroot.pack and
-//                                   sources.pack; writes <dir>/objects.pack
+//                                   mpy-cross}.wasm, binaryen.js,
+//                                   sysroot.pack and sources.pack; writes
+//                                   <dir>/objects.pack
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { build, newFs, addPack } from "../js/src/build.js";
 import { pack } from "./pack.mjs";
 
 const dir = process.argv[2];
 const mod = (name) => new WebAssembly.Module(readFileSync(join(dir, name)));
-const tools = { build: mod("wasmplc-build.wasm"), cc: mod("cc.wasm"), iecf: mod("iecf.wasm"), mpyCross: mod("mpy-cross.wasm") };
+const tools = { build: mod("wasmplc-build.wasm"), cc: mod("cc.wasm"), iecf: mod("iecf.wasm"), mpyCross: mod("mpy-cross.wasm"),
+  binaryen: (await import(pathToFileURL(resolve(dir, "binaryen.js")))).default };
 const fs = newFs();
 for (const p of ["sysroot.pack", "sources.pack"]) addPack(fs, readFileSync(join(dir, p)));
 

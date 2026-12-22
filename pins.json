@@ -12,6 +12,10 @@
     "revision": "ca7933e47d3a3451d81e72ac174dcb5aa28b59d1",
     "tag": "llvmorg-22.1.8"
   },
+  "binaryen": {
+    "version": "131.0.0",
+    "integrity": "sha512-anblNezmBjfWGfOMvZq1j5MwhVnMs+gezqbDz4FBFwx6twDwOsQSed+E8i4UKmLYXb3r+f3HWmz7Lx5sx5qOyQ=="
+  },
   "wasi-sdk": {
     "version": "29.0"
   },
