@@ -32,6 +32,10 @@ const PROFILES = [
   // a program without Python: wasm32-freestanding, no libc
   ["--target=wasm32-freestanding", "-O2", FEATURES, "-c"],
   ["--target=wasm32-freestanding", FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,--strip-all", "-Wl,-z,stack-size=32768"],
+  // a debug build whose ST statements stop: a breakpoint leaves the program
+  // by setjmp/longjmp, in either form of wasm exceptions
+  ["--target=wasm32-freestanding", "-O2", FEATURES, "-c", ...EH, "-mllvm", "-wasm-use-legacy-eh=false"],
+  ["--target=wasm32-freestanding", "-O2", FEATURES, "-c", ...EH],
   // a debug build: the names kept, for the debugger
   ["--target=wasm32-freestanding", FEATURES, "-nostdlib", "-Wl,--no-entry", "-Wl,-z,stack-size=32768"],
   // the same two as wasmplc-build links them since: an iecf program's 8 KB

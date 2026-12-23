@@ -18,8 +18,9 @@
 # and the .mpy writer. Both take 416 KB to 166 KB.
 #
 # Two choices for a checker that compiles one file per fresh instance:
-# - setjmp/longjmp (MicroPython's exceptions) are Wasm exception handling,
-#   which every current browser runs; c_longjmp_tag.s defines the tag zig's
+# - setjmp/longjmp (MicroPython's exceptions) are Wasm 3.0's exceptions
+#   (exnref), which every current browser runs, as the programs built here
+#   ask of it, and the only form Wasmtime runs (the engineering server); c_longjmp_tag.s defines the tag zig's
 #   libc leaves undefined;
 # - the collector never frees (gccollect_wasm.c): a stack scan cannot see
 #   pointers held in Wasm locals, and a program that outgrows the heap is a
@@ -39,7 +40,7 @@ sed -E 's/^#define (MICROPY_EMIT_(X64|X86|THUMB|INLINE_THUMB|ARM|XTENSA|INLINE_X
   "$MPY_DIR/mpy-cross/mpconfigport.h" > "$OUT/cfg/mpconfigport.h"
 grep -q '^#define MICROPY_EMIT_X64 (0)' "$OUT/cfg/mpconfigport.h" || { echo "mpconfigport.h changed: the emitters were not switched off"; exit 1; }
 
-FLAGS="-target wasm32-wasi -mcpu=generic+exception_handling -Os -mllvm -wasm-enable-sjlj"
+FLAGS="-target wasm32-wasi -mcpu=generic+exception_handling -Os -mllvm -wasm-enable-sjlj -mllvm -wasm-use-legacy-eh=false"
 CFLAGS="$FLAGS -std=gnu99 -DNDEBUG -DMICROPY_PERSISTENT_CODE_SAVE_FILE=1 -fdata-sections -ffunction-sections -Wno-everything
   -I$OUT/cfg -I$MPY_DIR/mpy-cross -I$OUT/native -I$MPY_DIR"
 for o in "$OUT"/native/py/*.o; do

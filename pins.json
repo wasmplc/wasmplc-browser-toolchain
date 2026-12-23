@@ -14,7 +14,8 @@
   },
   "binaryen": {
     "version": "131.0.0",
-    "integrity": "sha512-anblNezmBjfWGfOMvZq1j5MwhVnMs+gezqbDz4FBFwx6twDwOsQSed+E8i4UKmLYXb3r+f3HWmz7Lx5sx5qOyQ=="
+    "integrity": "sha512-anblNezmBjfWGfOMvZq1j5MwhVnMs+gezqbDz4FBFwx6twDwOsQSed+E8i4UKmLYXb3r+f3HWmz7Lx5sx5qOyQ==",
+    "revision": "1f903c14babf829745b421b92ff0f286e93e4209"
   },
   "wasi-sdk": {
     "version": "29.0"
@@ -28,5 +29,14 @@
   "rust": {
     "revision": "58cf8f9c35b355199727627d07ae34a4e2846d67",
     "version": "1.99.1"
+  },
+  "wasm-micro-runtime": {
+    "revision": "0ebddb6add67d58264892f277815ea02630f370b",
+    "tag": "WAMR-2.4.6-wasmplc.9"
+  },
+  "llvm-wamrc": {
+    "repository": "https://github.com/wasmplc/llvm-project.git",
+    "revision": "889968c843ecdaf12ae8f5f767b59625c26862d2",
+    "branch": "wasmplc/llvmorg-22.1.8"
   }
 }

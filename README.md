@@ -67,6 +67,7 @@ kept in memory:
 | `iecf` | iecf's command-line compiler, for wasm32-wasip1 | 3.7 MB |
 | `mpy-cross` | MicroPython's compiler, whole (`micropython/build.sh`) | 330 KB |
 | `zig cc` | `clang/cc.wasm`: clang with the WebAssembly code generator, and lld's wasm linker | 41 MB (14.6 MB gzipped) |
+| `wamrc` | WAMR's ahead-of-time compiler, `.wasm` to a controller's own machine code (`wamrc/build.sh`, on WasmPLC's fork of LLVM) | 38 MB (13 MB gzipped) |
 | `wasm-opt` | `binaryen.js`, Binaryen's own library for the browser (`js/src/wasm-opt.js` gives it the command's calls) | 13.5 MB (2.6 MB gzipped) |
 
 `cc.wasm` does not reimplement zig: for each call wasmplc-build makes
@@ -75,6 +76,16 @@ runs, taken from `zig cc -###`, with zig's headers and C runtime. One
 profile is C++ as `zig c++` compiles it for wasm32-wasi (`cc c++ ...`: no
 exceptions, no RTTI), with the C++ checker's standard headers. Objects
 and programs come out byte for byte as zig's (`test/cc.mjs`).
+
+An `.aot` file made here is the native `wamrc`'s to the byte
+(`test/aot.mjs`). There is none for the target `host`: a browser has no such
+machine.
+
+**An engineering server runs the same files** in Wasmtime, as its own
+fallback: `dist/server-tools/` is the compilers laid out for it
+(`tools/server-tools.mjs`), with `wasm-opt.wasm` (`tools/wasm-opt.sh`) in
+place of `binaryen.js`, which needs a page or Node. Everything here that
+throws does so in Wasm 3.0's form (`exnref`), the only one Wasmtime runs.
 
 **A program is the native build's to the byte**, Structured Text and
 MicroPython (`test/program.mjs`), when both are given the same

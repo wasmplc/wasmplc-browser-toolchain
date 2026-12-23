@@ -8,6 +8,11 @@
 // that time, and is byte for byte the one the native wasmplc-build makes of
 // the same files with the same SOURCE_DATE_EPOCH (test/program.mjs).
 //
+// With `tools.wamrc` it also makes the controller's own machine code of one:
+//   build(tools, fs, ["aot", "/work/p.wasm", "--aot-target", "esp32s3", "-o", "/work/p.aot"]);
+// byte for byte the native wamrc's (test/aot.mjs). Not for the target
+// "host": there is no such machine in a browser.
+//
 //   const fs = newFs();          // the toolchain's files, then the program's
 //   addTree(fs, "zig/lib", files) ...
 //   const { code, stdout, stderr } = build(tools, fs, ["st", "/work/p.st", "-o", "/work/p.wasm", ...]);
@@ -30,10 +35,10 @@ const ZIG_VERSION = "0.17.1";
 
 /**
  * @typedef {{ build: WebAssembly.Module, cc: WebAssembly.Module, iecf: WebAssembly.Module,
- *   mpyCross?: WebAssembly.Module, binaryen?: any }} Tools
+ *   mpyCross?: WebAssembly.Module, binaryen?: any, wamrc?: WebAssembly.Module }} Tools
  *   wasmplc-build, the browser's zig cc (clang/cc.wasm), iecf's compiler,
  *   and for Python programs mpy-cross and Binaryen (the default export of
- *   the release's binaryen .js file)
+ *   the release's binaryen .js file); wamrc for .aot files
  */
 
 /**
@@ -83,7 +88,7 @@ export function addPack(fs, bytes) {
  */
 export function build(tools, fs, args, { env = {}, log } = {}) {
   const enc = new TextEncoder();
-  addTree(fs, "bin", { zig: "", iecf: "", "mpy-cross": "", "wasm-opt": "" });
+  addTree(fs, "bin", { zig: "", iecf: "", "mpy-cross": "", "wasm-opt": "", wamrc: "" });
 
   // One program run for wasmplc-build: its answer, as process.rs reads it.
   const run = (request) => {
@@ -99,6 +104,7 @@ export function build(tools, fs, args, { env = {}, log } = {}) {
     if (name === "zig" && rest[0] === "cc") return tool(tools.cc, rest.slice(1));
     if (name === "iecf") return tool(tools.iecf, rest);
     if (name === "mpy-cross" && tools.mpyCross) return tool(tools.mpyCross, rest);
+    if (name === "wamrc" && tools.wamrc) return tool(tools.wamrc, rest);
     if (name === "wasm-opt") {
       log?.(`wasm-opt ${rest.join(" ")}`);
       return wasmOpt(rest, fs, tools.binaryen);
@@ -132,6 +138,7 @@ export function build(tools, fs, args, { env = {}, log } = {}) {
       WASMPLC_IECF_BIN: "/bin/iecf",
       WASMPLC_MPY_CROSS: "/bin/mpy-cross",
       WASMPLC_WASM_OPT: "/bin/wasm-opt",
+      WASMPLC_WAMRC_BIN: "/bin/wamrc",
       WASMPLC_TOOLCHAIN_DIR: "/src/wasmplc-server/toolchain",
       ...env,
     },

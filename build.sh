@@ -12,6 +12,10 @@
 #   dist/<name>-<hash>.wasm|.pack  rustc for the browser (rust/build.sh):
 #                             rustc, and rust (the libraries a no_std
 #                             program for wasm32-unknown-unknown links)
+#   dist/<name>-<hash>.wasm   wamrc, a program to a controller's own machine
+#                             code (wamrc/build.sh), with the build's files
+#   dist/server-tools/        the same compilers and wasm-opt.wasm, laid out for
+#                             an engineering server (tools/server-tools.mjs)
 #   dist/manifest.json        {checkers: {name: {file, size, sha256, identity}},
 #                              build: {files: {name: {file, size, sha256}}, identity},
 #                              rust: {files: {...}, identity}}
@@ -22,6 +26,8 @@
 #   SERVER_DIR  the wasmplc-server checkout (default ../wasmplc-server)
 #   CORE_DIR    the wasmplc-core checkout (default ../wasmplc-core)
 #   RUST_DIR    the Rust checkout (default ../rust)
+#   WAMR_DIR    the wasm-micro-runtime checkout (default ../wasm-micro-runtime)
+#   BINARYEN_DIR  the binaryen checkout (default ../binaryen)
 #   ZIG         the pinned zig (default: wasmplc-server's dist/zig-<version>-host)
 # Each checkout must be at its pinned commit with nothing uncommitted; the
 # llvm-project checkout may carry clang/wasi.patch, which clang/build.sh applies.
@@ -39,7 +45,7 @@ SERVER_DIR=$(cd "${SERVER_DIR:-../wasmplc-server}" && pwd)
 CORE_DIR=$(cd "${CORE_DIR:-../wasmplc-core}" && pwd)
 RUST_DIR=$(cd "${RUST_DIR:-../rust}" && pwd)
 ZIG=${ZIG:-$(cd .. && pwd)/wasmplc-server/dist/zig-$(pin .zig.version)-host/ziglang/zig}
-export MPY_DIR LLVM_DIR ZIG
+export MPY_DIR LLVM_DIR ZIG WAMR_DIR BINARYEN_DIR UNPINNED
 
 at_pin() { # name dir revision [patch]
   [ "$UNPINNED" = 1 ] && { echo "$1: $2 as it is (UNPINNED=1)"; return; }
@@ -95,9 +101,13 @@ node tools/pack.mjs "$T/sources.pack" --sources "$SERVER_DIR" "$CORE_DIR"
 tools/binaryen.sh "$T/binaryen.js"
 # Wasm 3.0 exceptions (exnref) in Node 22 are behind a flag; Node 24 has them.
 node --experimental-wasm-exnref tools/prebuild.mjs "$T"
+wamrc/build.sh "$B/wamrc"
+cp "$B/wamrc/wamrc.wasm" "$T/"
+tools/wasm-opt.sh "$T/wasm-opt.wasm"
+node tools/server-tools.mjs "$T" dist/server-tools
 # In dist/ by content: iecf's as iecf-cli, beside iecf's checker.
 : > "$B/build-files"
-for f in wasmplc-build.wasm cc.wasm iecf.wasm mpy-cross.wasm binaryen.js sysroot.pack sources.pack objects.pack; do
+for f in wasmplc-build.wasm cc.wasm iecf.wasm mpy-cross.wasm wamrc.wasm binaryen.js sysroot.pack sources.pack objects.pack; do
   sha=$(sha256sum "$T/$f" | cut -d' ' -f1)
   stem=${f%.*}
   [ "$stem" = iecf ] && stem=iecf-cli
@@ -131,7 +141,8 @@ node --input-type=module -e "
   const rust = list('$B/rust-files');
   const pins = JSON.parse(readFileSync('pins.json', 'utf8'));
   m.build = { files, identity: { cc: { compiler: 'zig', version: pins.zig.version }, compiler: m.checkers.iecf.identity,
-    micropython: pins.micropython.revision, 'wasmplc-server': '$(git -C "$SERVER_DIR" rev-parse HEAD)' } };
+    micropython: pins.micropython.revision,
+    wamrc: JSON.parse(readFileSync('$B/wamrc/identity.json', 'utf8')), 'wasmplc-server': '$(git -C "$SERVER_DIR" rev-parse HEAD)' } };
   m.rust = { files: rust, identity: { compiler: 'rustc', version: pins.rust.version, commit: pins.rust.revision.slice(0, 12) } };
   writeFileSync('dist/manifest.json', JSON.stringify(m, null, 2) + '\n');
   for (const [n, c] of [...Object.entries(m.checkers), ...Object.entries(files), ...Object.entries(rust)])
