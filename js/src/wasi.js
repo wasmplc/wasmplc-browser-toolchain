@@ -39,13 +39,14 @@ class Exit {
  * @param {string[]} args without the program name
  * @param {Record<string, string | Uint8Array>} files
  * @param {{ dirs?: string[], links?: Record<string, string>, root?: boolean, fs?: ReturnType<typeof newFs>,
- *   env?: Record<string, string>, name?: string,
+ *   env?: Record<string, string>, name?: string, onOutput?: (text: string) => void,
  *   imports?: (tool: { u8: () => Uint8Array, str: (ptr: number, len: number) => string }) => WebAssembly.Imports }} [how]
  *   dirs: more directories that exist, empty (a checker may look for one it
  *   serves from memory); each file's own directories exist anyway. links:
  *   symbolic links, path -> target (readlink only: nothing follows them). root:
  *   the files are also at "/" (`/zig/lib/...` is `zig/lib/...`), for a tool
- *   given absolute paths. fs: a file system shared with other calls (the
+ *   given absolute paths. onOutput: what it writes to stdout or stderr, as it
+ *   writes it. fs: a file system shared with other calls (the
  *   files are added to it). env: its variables. name: its argv[0].
  *   imports: more import modules, besides WASI's ({ u8, str, exports } =>
  *   modules; exports() is the instance's, once it runs)
@@ -207,7 +208,7 @@ export function memoryLimits(bytes) {
 // A program's WASI: its functions over its memory (attach), and what it
 // wrote (result). The memory may be a thread's shared one, used here from
 // another thread (runWasiThreads).
-function host(args, files, { dirs = [], links = {}, root = false, fs = newFs(), env = {}, name = "checker" } = {}) {
+function host(args, files, { dirs = [], links = {}, root = false, fs = newFs(), env = {}, name = "checker", onOutput } = {}) {
   const enc = new TextEncoder();
   const dec = new TextDecoder();
   // A path relative to the root, without "." or ".." parts ("." is "").
@@ -492,8 +493,12 @@ function host(args, files, { dirs = [], links = {}, root = false, fs = newFs(), 
       let total = 0;
       for (const [buf, len] of iovs(iovPtr, n)) {
         const bytes = u8().slice(buf, buf + len);
-        if (fd === 1) stdout += dec.decode(bytes);
-        else if (fd === 2) stderr += dec.decode(bytes);
+        if (fd === 1 || fd === 2) {
+          const text = dec.decode(bytes);
+          if (fd === 1) stdout += text;
+          else stderr += text;
+          onOutput?.(text);
+        }
         else {
           const f = fds.get(fd);
           if (!f) return EBADF;

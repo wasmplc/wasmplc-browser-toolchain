@@ -6,10 +6,11 @@
 // their names (the build's keys) are the ones the build looks for.
 //
 //   node tools/prebuild.mjs <dir>   reads <dir>/{wasmplc-build,cc,iecf,
-//                                   mpy-cross}.wasm, binaryen.js,
+//                                   mpy-cross}.wasm, binaryen.js or, where
+//                                   that is not, wasm-opt.wasm,
 //                                   sysroot.pack and sources.pack; writes
 //                                   <dir>/objects.pack
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build, newFs, addPack } from "../js/src/build.js";
@@ -18,7 +19,9 @@ import { pack } from "./pack.mjs";
 const dir = process.argv[2];
 const mod = (name) => new WebAssembly.Module(readFileSync(join(dir, name)));
 const tools = { build: mod("wasmplc-build.wasm"), cc: mod("cc.wasm"), iecf: mod("iecf.wasm"), mpyCross: mod("mpy-cross.wasm"),
-  binaryen: (await import(pathToFileURL(resolve(dir, "binaryen.js")))).default };
+  ...(existsSync(join(dir, "binaryen.js"))
+    ? { binaryen: (await import(pathToFileURL(resolve(dir, "binaryen.js")))).default }
+    : { wasmOpt: mod("wasm-opt.wasm") }) };
 const fs = newFs();
 for (const p of ["sysroot.pack", "sources.pack"]) addPack(fs, readFileSync(join(dir, p)));
 
@@ -92,6 +95,15 @@ for (const which of ["first", "second"]) {
     const globals = decoder.decode(new Uint8Array(x.memory.buffer, x.wasmplc_py_globals_offset(), x.wasmplc_py_globals()));
     say(/count=12\b/.test(globals) && /caught=4\b/.test(globals), "and runs: 12 scans, 4 exceptions caught");
   }
+}
+
+// ---- debug builds: what stops at a statement, of both languages ----
+{
+  const st = "PROGRAM main\nVAR n : INT; END_VAR\nn := n + 1;\nEND_PROGRAM\nCONFIGURATION c RESOURCE r ON PLC TASK t(INTERVAL := T#10ms); PROGRAM p WITH t : main; END_RESOURCE END_CONFIGURATION\n";
+  const made = run(["st", "/work/program.st", "-o", "/work/program.wasm", "--compiler", "iecf", "--py-debug"], { "program.st": st });
+  say(made.r.code === 0 && made.wasm, `an ST program builds for the debugger (${made.s} s)`);
+  const python = run([...pyArgs, "--py-debug"], pyFiles);
+  say(python.r.code === 0 && python.wasm, `and a Python program (${python.s} s)`);
 }
 
 // ---- the kept objects ----

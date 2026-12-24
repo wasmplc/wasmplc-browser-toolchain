@@ -35,10 +35,11 @@ const ZIG_VERSION = "0.17.1";
 
 /**
  * @typedef {{ build: WebAssembly.Module, cc: WebAssembly.Module, iecf: WebAssembly.Module,
- *   mpyCross?: WebAssembly.Module, binaryen?: any, wamrc?: WebAssembly.Module }} Tools
+ *   mpyCross?: WebAssembly.Module, binaryen?: any, wasmOpt?: WebAssembly.Module, wamrc?: WebAssembly.Module }} Tools
  *   wasmplc-build, the browser's zig cc (clang/cc.wasm), iecf's compiler,
  *   and for Python programs mpy-cross and Binaryen (the default export of
- *   the release's binaryen .js file); wamrc for .aot files
+ *   the release's binaryen .js file) or wasmOpt, the command itself
+ *   (tools/wasm-opt.sh, what a server runs); wamrc for .aot files
  */
 
 /**
@@ -82,11 +83,12 @@ export function addPack(fs, bytes) {
  * @param {Tools} tools
  * @param {ReturnType<typeof newFs>} fs
  * @param {string[]} args
- * @param {{ env?: Record<string, string>, log?: (line: string) => void }} [how]
- *   env: more variables for wasmplc-build; log: each tool run, as it starts
+ * @param {{ env?: Record<string, string>, log?: (line: string) => void, onOutput?: (text: string) => void }} [how]
+ *   env: more variables for wasmplc-build; log: each tool run, as it starts;
+ *   onOutput: what wasmplc-build says, as it says it
  * @returns {{ code: number, stdout: string, stderr: string }}
  */
-export function build(tools, fs, args, { env = {}, log } = {}) {
+export function build(tools, fs, args, { env = {}, log, onOutput } = {}) {
   const enc = new TextEncoder();
   addTree(fs, "bin", { zig: "", iecf: "", "mpy-cross": "", "wasm-opt": "", wamrc: "" });
 
@@ -105,6 +107,7 @@ export function build(tools, fs, args, { env = {}, log } = {}) {
     if (name === "iecf") return tool(tools.iecf, rest);
     if (name === "mpy-cross" && tools.mpyCross) return tool(tools.mpyCross, rest);
     if (name === "wamrc" && tools.wamrc) return tool(tools.wamrc, rest);
+    if (name === "wasm-opt" && tools.wasmOpt) return tool(tools.wasmOpt, rest);
     if (name === "wasm-opt") {
       log?.(`wasm-opt ${rest.join(" ")}`);
       return wasmOpt(rest, fs, tools.binaryen);
@@ -129,6 +132,7 @@ export function build(tools, fs, args, { env = {}, log } = {}) {
     fs,
     root: true,
     name: "wasmplc-build",
+    onOutput,
     imports: host,
     env: {
       HOME: "/home",

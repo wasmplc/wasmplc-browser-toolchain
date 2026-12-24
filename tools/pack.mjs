@@ -12,8 +12,7 @@
 // C++ checker's standard headers and all they include), those too, so C++
 // compiles with exactly the headers the checker knows. --sources: the C wasmplc-build
 // compiles beside a program, at /src/wasmplc-server/toolchain and
-// /src/wasmplc-core/modkit - less the Python debugger's own tree, which a
-// build in the browser does not make.
+// /src/wasmplc-core/modkit, the Python debugger's own tree too.
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -63,7 +62,7 @@ function sources(server, core) {
     if (/\.[ch]$/.test(name)) own[`src/wasmplc-server/toolchain/${name}`] = readFileSync(join(toolchain, name));
   return {
     ...own,
-    ...tree(join(toolchain, "mpy"), "src/wasmplc-server/toolchain/mpy", (r) => r === "build-embed" || r === "debug"),
+    ...tree(join(toolchain, "mpy"), "src/wasmplc-server/toolchain/mpy", (r) => /(^|\/)build-embed$/.test(r)),
     ...tree(join(core, "modkit/libm"), "src/wasmplc-core/modkit/libm"),
     ...tree(join(core, "modkit/printf"), "src/wasmplc-core/modkit/printf"),
   };
