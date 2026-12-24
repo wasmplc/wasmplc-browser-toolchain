@@ -117,6 +117,11 @@ Three packs hold the files the tools read (`tools/pack.mjs`):
   runs the build once and keeps what it kept), so a first build compiles
   only the program: about half a second for a MicroPython program
 
+A WasmPLC server gives its Workbench these files to build with on the
+user's computer. `tools/browser-files.mjs <server tools>
+<wasmplc-build.wasm> <server dir> <core dir> <out>` makes the folder it
+gives them from: each file named by its content, with a `manifest.json`.
+
 ## Building
 
 ```sh
