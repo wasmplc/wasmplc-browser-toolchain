@@ -160,7 +160,8 @@ end and takes a while, later ones relink only.
 The tests compare each checker with its native compiler: `iecf --version`
 and iecf's protocol tests; the native mpy-cross at the same commit, error by
 error and line by line; zig's version, and `zig cc` on the programs Aro
-accepts; `zig c++` on the same C++ programs, error by error.
+accepts; `zig c++` on the same C++ programs, error by error; the native `wamrc` at
+the same commit, file by file (`test/aot.mjs`).
 
 ## Rust: `rust/`
 
