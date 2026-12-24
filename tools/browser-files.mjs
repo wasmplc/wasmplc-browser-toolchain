@@ -22,7 +22,7 @@
 // a new number, and that page then builds on the server.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 
@@ -30,7 +30,11 @@ const [tools, buildWasm, server, core, out] = process.argv.slice(2).map((path) =
 if (!out) throw new Error("node tools/browser-files.mjs <server tools> <wasmplc-build.wasm> <wasmplc-server dir> <wasmplc-core dir> <out>");
 const here = (name) => new URL(name, import.meta.url).pathname;
 const node = (...args) => execFileSync(process.execPath, [...process.execArgv, ...args], { stdio: "inherit" });
-const wamrc = readdirSync(tools).find((name) => /^wamrc-.*\.wasm$/.test(name));
+// Among the server's tools, or in the package's own folder beside them.
+const wamrc = [tools, join(dirname(tools), "wamrc")]
+  .filter((folder) => existsSync(folder))
+  .flatMap((folder) => readdirSync(folder).map((name) => join(folder, name)))
+  .find((path) => /^wamrc-.*\.wasm$/.test(basename(path)));
 
 const work = mkdtempSync(join(tmpdir(), "browser-files-"));
 try {
@@ -54,7 +58,7 @@ try {
   };
   const beside = dirname(out) === dirname(tools);
   for (const name of ["cc", "iecf", "mpy-cross", "wasm-opt"]) give(name, join(tools, `${name}.wasm`), beside);
-  if (wamrc) give("wamrc", join(tools, wamrc), beside);
+  if (wamrc) give("wamrc", wamrc, beside);
   give("wasmplc-build", join(work, "wasmplc-build.wasm"), false);
   for (const name of ["sysroot", "sources", "objects"]) give(name, join(work, `${name}.pack`), false);
   writeFileSync(join(out, "manifest.json"), JSON.stringify({ format: 1, files }, null, 2) + "\n");
