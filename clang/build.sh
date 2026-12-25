@@ -46,6 +46,16 @@ if [ ! -x "$SDK/bin/clang++" ]; then
   curl -sSfL "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${SDK_VERSION%%.*}/wasi-sdk-$SDK_VERSION-x86_64-linux.tar.gz" | tar xzf - -C "$B/sdk"
 fi
 
+# The two links below run with no wasm-opt on PATH. clang, linking for
+# WebAssembly at -O, runs a wasm-opt it finds on PATH over the result,
+# unasked: the files then depended on whether, and which, wasm-opt the
+# building machine had (2026-12-25: tools.env's Binaryen 132 ran -Os on
+# cc.wasm before the pinned 131's -Oz). The pinned pass after each link is
+# the only one.
+NO_WASM_OPT_PATH=$(printf '%s' "$PATH" | tr ':' '\n' | while IFS= read -r d; do
+  [ -n "$d" ] && [ ! -x "$d/wasm-opt" ] && printf '%s:' "$d"; done)
+NO_WASM_OPT_PATH=${NO_WASM_OPT_PATH%:}
+
 COMMON="-G Ninja -Wno-dev -DCMAKE_BUILD_TYPE=MinSizeRel -DLLVM_ENABLE_PROJECTS=clang;lld -DLLVM_TARGETS_TO_BUILD=WebAssembly
   -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_DOCS=OFF
   -DCLANG_INCLUDE_DOCS=OFF -DCLANG_INCLUDE_TESTS=OFF
@@ -98,7 +108,7 @@ ninja -C "$B/wasm" $LIBS
 # The options and headers zig's clang uses, then the checker.
 node "$HERE/gen.mjs" "$ZIG" "$B/gen"
 archives=$(for l in $LIBS; do echo "$B/wasm/lib/lib$l.a"; done)
-"$SDK/bin/clang++" --target=wasm32-wasip1 --sysroot "$SDK/share/wasi-sysroot" -mcpu=lime1 -Os -flto \
+PATH=$NO_WASM_OPT_PATH "$SDK/bin/clang++" --target=wasm32-wasip1 --sysroot "$SDK/share/wasi-sysroot" -mcpu=lime1 -Os -flto \
   -std=c++17 -fno-exceptions -fno-rtti -Wno-c23-extensions \
   -I"$LLVM_DIR/llvm/include" -I"$LLVM_DIR/clang/include" -I"$B/wasm/include" -I"$B/wasm/tools/clang/include" \
   -I"$B/gen" --embed-dir="$B/gen" \
@@ -118,7 +128,7 @@ rm -rf "$OUT/rt"
 node "$HERE/gen-cc.mjs" "$ZIG" "$B/gen-cc"
 cp -r "$B/gen-cc/rt" "$OUT/rt"
 # Every library built: the linker takes from each only what is used.
-"$SDK/bin/clang++" --target=wasm32-wasip1 --sysroot "$SDK/share/wasi-sysroot" -mcpu=lime1 -Os -flto \
+PATH=$NO_WASM_OPT_PATH "$SDK/bin/clang++" --target=wasm32-wasip1 --sysroot "$SDK/share/wasi-sysroot" -mcpu=lime1 -Os -flto \
   -std=c++17 -fno-exceptions -fno-rtti \
   -I"$LLVM_DIR/llvm/include" -I"$LLVM_DIR/clang/include" -I"$LLVM_DIR/lld/include" \
   -I"$B/wasm/include" -I"$B/wasm/tools/clang/include" -I"$B/gen-cc" \
