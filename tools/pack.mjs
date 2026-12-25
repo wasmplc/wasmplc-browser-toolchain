@@ -13,7 +13,7 @@
 // compiles with exactly the headers the checker knows. --sources: the C wasmplc-build
 // compiles beside a program, at /src/wasmplc-server/toolchain and
 // /src/wasmplc-core/modkit, the Python debugger's own tree too.
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export function pack(files) {
@@ -55,8 +55,23 @@ function sysroot(zigLib, rt, headersInc) {
   };
 }
 
+// The MicroPython trees a build compiles are made, not kept in git (`make -C
+// toolchain/mpy`, and toolchain/mpy/debug for the debugger's): one not made
+// is a pack that builds no Python, or none for the debugger - which is what
+// wasmplc.com served on 2026-12-25 ("MicroPython embed sources not found at
+// /src/wasmplc-server/toolchain/mpy/debug/micropython_embed"). Every folder
+// with a Makefile under toolchain/mpy must have its tree made.
+function embedTreesMade(mpy) {
+  const missing = [mpy, ...readdirSync(mpy).map((name) => join(mpy, name))]
+    .filter((dir) => statSync(dir).isDirectory() && existsSync(join(dir, "Makefile")))
+    .filter((dir) => !existsSync(join(dir, "micropython_embed", "py")))
+    .map((dir) => `${dir}/micropython_embed (make -C ${dir} MPY_DIR=<the pinned MicroPython>)`);
+  if (missing.length) throw new Error(`pack --sources: not made:\n  ${missing.join("\n  ")}`);
+}
+
 function sources(server, core) {
   const toolchain = join(server, "toolchain");
+  embedTreesMade(join(toolchain, "mpy"));
   const own = {};
   for (const name of readdirSync(toolchain).sort())
     if (/\.[ch]$/.test(name)) own[`src/wasmplc-server/toolchain/${name}`] = readFileSync(join(toolchain, name));
