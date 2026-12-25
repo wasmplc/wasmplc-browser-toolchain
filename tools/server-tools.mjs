@@ -3,8 +3,12 @@
 //
 //   node tools/server-tools.mjs <build> <out>
 //
-//   <build>: cc, iecf, mpy-cross, wasm-opt and wamrc .wasm and sysroot.pack
+//   <build>: cc, iecf, mpy-cross, mpy-cross-legacy, wasm-opt and wamrc .wasm
+//            and sysroot.pack
 //   <out>/cc.wasm, iecf.wasm, mpy-cross.wasm, wasm-opt.wasm
+//   <out>/mpy-cross-legacy.wasm  not run by the server (Wasmtime runs only
+//                                exnref): given to a browser without exnref
+//                                (tools/browser-files.mjs)
 //   <out>/wamrc-<release>.wasm   named by the WAMR it is, as the server picks one
 //   <out>/zig/lib, zig/rt        what cc.wasm reads
 //   <out>/identity.json          what each is, from pins.json
@@ -20,7 +24,7 @@ const pins = JSON.parse(readFileSync(new URL("../pins.json", import.meta.url), "
 const wamr = pins["wasm-micro-runtime"].tag.replace(/^WAMR-/, "");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-for (const name of ["cc", "iecf", "mpy-cross", "wasm-opt"]) copyFileSync(join(from, `${name}.wasm`), join(out, `${name}.wasm`));
+for (const name of ["cc", "iecf", "mpy-cross", "mpy-cross-legacy", "wasm-opt"]) copyFileSync(join(from, `${name}.wasm`), join(out, `${name}.wasm`));
 copyFileSync(join(from, "wamrc.wasm"), join(out, `wamrc-${wamr}.wasm`));
 const fs = newFs();
 addPack(fs, readFileSync(join(from, "sysroot.pack")));
@@ -32,6 +36,7 @@ const identity = {
   cc: { compiler: "zig", version: pins.zig.version },
   iecf: { compiler: "iecf", commit: pins.iecf.revision },
   "mpy-cross": { compiler: "micropython", commit: pins.micropython.revision },
+  "mpy-cross-legacy": { compiler: "micropython", commit: pins.micropython.revision },
   "wasm-opt": { compiler: "binaryen", version: pins.binaryen.version },
   wamrc: { compiler: "wamrc", version: wamr, commit: pins["wasm-micro-runtime"].revision },
 };

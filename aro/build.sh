@@ -10,6 +10,7 @@
 # ships in, as the build's C compiler is zig's.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
+. "$HERE/../tools/wasm-features.sh"
 OUT=$(mkdir -p "$1" && cd "$1" && pwd)
 : "${ZIG:?the pinned zig}"
 LIB=$(dirname "$ZIG")/lib
@@ -36,7 +37,7 @@ cd "$OUT"
   -Mheaders="$OUT/headers.zig" \
   --name checker
 rm -f checker.wasm.o
-if command -v wasm-opt >/dev/null; then
-  wasm-opt -Oz --all-features checker.wasm -o checker.wasm
-fi
+# zig's default CPU for wasm32-wasi is generic: its features and no more
+# (tools/wasm-opt-pinned.sh says what --all-features did).
+"$HERE/../tools/wasm-opt-pinned.sh" -Oz $WASM_FEATURES_GENERIC checker.wasm -o checker.wasm
 printf '{"compiler":"zig","version":"%s"}\n' "$("$ZIG" version)" > identity.json

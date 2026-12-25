@@ -3,7 +3,8 @@
 # pins.json into dist/:
 #   dist/<name>-<hash>.wasm   each checker, its identity inside
 #   dist/<name>-<hash>.wasm|.pack  the build in the browser (js/src/build.js):
-#                             wasmplc-build, cc, iecf, mpy-cross, binaryen
+#                             wasmplc-build, cc, iecf, mpy-cross (and
+#                             mpy-cross-legacy, for a browser without exnref), binaryen
 #                             (.js: Binaryen's own build, tools/binaryen.sh), and the
 #                             files they read - sysroot (zig's headers and C
 #                             runtime), sources (the C a build compiles
@@ -72,6 +73,8 @@ IECF_DIR="$IECF_DIR" iecf/build.sh "$B/iecf"
 micropython/build.sh "$B/micropython"
 aro/build.sh "$B/c"
 clang/build.sh "$B/cpp"
+# Nothing built asks a browser for more than it was compiled for (test/features.sh).
+test/features.sh "$B"
 
 echo '{"checkers":{' > "$B/manifest.json"
 sep=""
@@ -95,7 +98,7 @@ mkdir -p "$T"
 cp "$SERVER_DIR/target/wasm32-wasip1/release/wasmplc-build.wasm" "$T/"
 (cd "$IECF_DIR" && cargo build --quiet --locked --release --target wasm32-wasip1 -p iecf-cli)
 cp "$IECF_DIR/target/wasm32-wasip1/release/iecf.wasm" "$T/"
-cp "$B/micropython/mpy-cross.wasm" "$B/cpp/cc.wasm" "$T/"
+cp "$B/micropython/mpy-cross.wasm" "$B/micropython/mpy-cross-legacy.wasm" "$B/cpp/cc.wasm" "$T/"
 node tools/pack.mjs "$T/sysroot.pack" --sysroot "$(dirname "$ZIG")/lib" "$B/cpp/rt" clang/build/gen/headers.inc
 node tools/pack.mjs "$T/sources.pack" --sources "$SERVER_DIR" "$CORE_DIR"
 tools/binaryen.sh "$T/binaryen.js"
@@ -107,7 +110,7 @@ tools/wasm-opt.sh "$T/wasm-opt.wasm"
 node tools/server-tools.mjs "$T" dist/server-tools
 # In dist/ by content: iecf's as iecf-cli, beside iecf's checker.
 : > "$B/build-files"
-for f in wasmplc-build.wasm cc.wasm iecf.wasm mpy-cross.wasm wamrc.wasm binaryen.js sysroot.pack sources.pack objects.pack; do
+for f in wasmplc-build.wasm cc.wasm iecf.wasm mpy-cross.wasm mpy-cross-legacy.wasm wamrc.wasm binaryen.js sysroot.pack sources.pack objects.pack; do
   sha=$(sha256sum "$T/$f" | cut -d' ' -f1)
   stem=${f%.*}
   [ "$stem" = iecf ] && stem=iecf-cli

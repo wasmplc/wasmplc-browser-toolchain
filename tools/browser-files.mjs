@@ -36,9 +36,14 @@ const wamrc = [tools, join(dirname(tools), "wamrc")]
   .flatMap((folder) => readdirSync(folder).map((name) => join(folder, name)))
   .find((path) => /^wamrc-.*\.wasm$/.test(basename(path)));
 
+// The compilers given to the browser. mpy-cross-legacy, for a browser
+// without Wasm 3.0's exnref (Safari before 18.4), where the server's tools
+// have it: tools/server-tools.mjs lays it out since 2026-12-25.
+const compilers = ["cc", "iecf", "mpy-cross", "mpy-cross-legacy", "wasm-opt"].filter((name) => existsSync(join(tools, `${name}.wasm`)));
+
 const work = mkdtempSync(join(tmpdir(), "browser-files-"));
 try {
-  for (const name of ["cc", "iecf", "mpy-cross", "wasm-opt"]) symlinkSync(join(tools, `${name}.wasm`), join(work, `${name}.wasm`));
+  for (const name of compilers) symlinkSync(join(tools, `${name}.wasm`), join(work, `${name}.wasm`));
   copyFileSync(buildWasm, join(work, "wasmplc-build.wasm"));
   node(here("pack.mjs"), join(work, "sysroot.pack"), `zig=${join(tools, "zig")}`);
   node(here("pack.mjs"), join(work, "sources.pack"), "--sources", server, core);
@@ -57,7 +62,7 @@ try {
     files[name] = { file, size: statSync(path).size, sha256 };
   };
   const beside = dirname(out) === dirname(tools);
-  for (const name of ["cc", "iecf", "mpy-cross", "wasm-opt"]) give(name, join(tools, `${name}.wasm`), beside);
+  for (const name of compilers) give(name, join(tools, `${name}.wasm`), beside);
   if (wamrc) give("wamrc", wamrc, beside);
   give("wasmplc-build", join(work, "wasmplc-build.wasm"), false);
   for (const name of ["sysroot", "sources", "objects"]) give(name, join(work, `${name}.pack`), false);

@@ -6,7 +6,8 @@
 // their names (the build's keys) are the ones the build looks for.
 //
 //   node tools/prebuild.mjs <dir>   reads <dir>/{wasmplc-build,cc,iecf,
-//                                   mpy-cross}.wasm, binaryen.js or, where
+//                                   mpy-cross,mpy-cross-legacy}.wasm,
+//                                   binaryen.js or, where
 //                                   that is not, wasm-opt.wasm,
 //                                   sysroot.pack and sources.pack; writes
 //                                   <dir>/objects.pack
@@ -31,12 +32,19 @@ const say = (ok, what) => {
   if (!ok) failed++;
   console.log(`${ok ? "ok  " : "FAIL"}  ${what}`);
 };
-function run(args, files, into = fs) {
+// A browser without Wasm 3.0's exnref (Safari before 18.4) is given the
+// legacy mpy-cross and builds its simulator's programs in the legacy form
+// (the Workbench's build.ts): both are built here too, so that browser's
+// first build is no slower and the pack holds its objects.
+// A tools folder from before the legacy mpy-cross (2026-12-25) has none:
+// then nothing of it is built, and that is said.
+const legacyTools = existsSync(join(dir, "mpy-cross-legacy.wasm")) ? { ...tools, mpyCross: mod("mpy-cross-legacy.wasm") } : null;
+function run(args, files, into = fs, using = tools) {
   for (const [k, v] of Object.entries(files)) into.files.set(`work/${k}`, new TextEncoder().encode(v));
   into.dirs.add("work");
   into.files.delete("work/program.wasm");
   const t = performance.now();
-  const r = build(tools, into, args);
+  const r = build(using, into, args);
   const s = ((performance.now() - t) / 1000).toFixed(1);
   if (r.code) console.log(r.stdout + r.stderr);
   return { r, s, wasm: into.files.get("work/program.wasm") };
@@ -97,6 +105,20 @@ for (const which of ["first", "second"]) {
   }
 }
 
+// ---- Python in the legacy exception form, with the legacy mpy-cross ----
+const legacyArgs = [...pyArgs, "--exceptions", "legacy"];
+if (!legacyTools) console.log("skip  no mpy-cross-legacy.wasm here: nothing built in the legacy exception form");
+else {
+  const { r, s, wasm } = run(legacyArgs, pyFiles, fs, legacyTools);
+  say(r.code === 0 && wasm, `a Python program builds in the legacy exception form (${s} s)`);
+  if (wasm) {
+    say(!/exnref/.test(decoder.decode(wasm)), "and asks nothing of its runtime (no wasmplc.requires exnref)");
+    const x = start(wasm, 12);
+    const globals = decoder.decode(new Uint8Array(x.memory.buffer, x.wasmplc_py_globals_offset(), x.wasmplc_py_globals()));
+    say(/count=12\b/.test(globals) && /caught=4\b/.test(globals), "and runs: 12 scans, 4 exceptions caught");
+  }
+}
+
 // ---- debug builds: what stops at a statement, of both languages ----
 {
   const st = "PROGRAM main\nVAR n : INT; END_VAR\nn := n + 1;\nEND_PROGRAM\nCONFIGURATION c RESOURCE r ON PLC TASK t(INTERVAL := T#10ms); PROGRAM p WITH t : main; END_RESOURCE END_CONFIGURATION\n";
@@ -120,5 +142,10 @@ console.log(`objects.pack: ${Object.keys(kept).length} objects, ${bytes.length} 
   const { r, s, wasm } = run(pyArgs, pyFiles, fresh);
   const reused = /(\d+) reused/.exec(r.stdout)?.[1] ?? "0";
   say(r.code === 0 && wasm && Number(reused) > 100, `with objects.pack, a first Python build compiles only the program (${s} s, ${reused} objects kept)`);
+  if (legacyTools) {
+    const legacy = run(legacyArgs, pyFiles, fresh, legacyTools);
+    const legacyReused = /(\d+) reused/.exec(legacy.r.stdout)?.[1] ?? "0";
+    say(legacy.r.code === 0 && legacy.wasm && Number(legacyReused) > 100, `and in the legacy form too (${legacy.s} s, ${legacyReused} objects kept)`);
+  }
 }
 process.exit(failed ? 1 : 0);

@@ -24,6 +24,8 @@
 # libc++ and the interpreter, which neither builds.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
+. "$HERE/../tools/wasm-features.sh"
+WASM_OPT="$HERE/../tools/wasm-opt-pinned.sh"
 OUT=$(mkdir -p "$1" && cd "$1" && pwd)
 : "${ZIG:?the pinned zig}"
 : "${LLVM_DIR:?the llvm-project checkout}"
@@ -103,9 +105,10 @@ archives=$(for l in $LIBS; do echo "$B/wasm/lib/lib$l.a"; done)
   "$HERE/check.cpp" $archives -lwasi-emulated-mman \
   -Wl,--max-memory=4294967296 -Wl,-z,stack-size=8388608,--stack-first -Wl,--strip-all \
   -o "$OUT/checker.wasm"
-if command -v wasm-opt >/dev/null; then
-  wasm-opt -Oz --all-features "$OUT/checker.wasm" -o "$OUT/checker.wasm"
-fi
+# lime1's features and no more: --all-features let Binaryen give cc typed
+# function references, which Safari before 18.0 cannot parse
+# (tools/wasm-opt-pinned.sh).
+"$WASM_OPT" -Oz $WASM_FEATURES_LIME1 "$OUT/checker.wasm" -o "$OUT/checker.wasm"
 printf '{"compiler":"zig","version":"%s"}\n' "$("$ZIG" version)" > "$OUT/identity.json"
 
 # zig cc: the code generator and the linker besides, and zig's commands.
@@ -122,6 +125,4 @@ cp -r "$B/gen-cc/rt" "$OUT/rt"
   "$HERE/cc.cpp" "$B"/wasm/lib/lib*.a -lwasi-emulated-mman -ldl \
   -Wl,--max-memory=4294967296 -Wl,-z,stack-size=8388608,--stack-first -Wl,--strip-all \
   -o "$OUT/cc.wasm"
-if command -v wasm-opt >/dev/null; then
-  wasm-opt -Oz --all-features "$OUT/cc.wasm" -o "$OUT/cc.wasm"
-fi
+"$WASM_OPT" -Oz $WASM_FEATURES_LIME1 "$OUT/cc.wasm" -o "$OUT/cc.wasm"
