@@ -3,6 +3,7 @@
 //   node test/run.mjs            (after ./build.sh)
 //   IECF_BIN   the build's iecf (default ../iecf/target/release/iecf)
 //   ZIG        the build's zig (default: as build.sh)
+import { zigVersion as pinnedZig } from "../tools/zig-version.mjs";
 import { readFileSync, existsSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -99,7 +100,7 @@ for (const deco of ["native", "viper"]) {
 }
 
 // --- C: Aro from the build's zig. Its headers are inside the checker.
-const zig = process.env.ZIG ?? join(root, `../wasmplc-server/dist/zig-${pins.zig.version}-host/ziglang/zig`);
+const zig = process.env.ZIG ?? join(root, `../wasmplc-server/dist/zig-${pinnedZig()}-host/ziglang/zig`);
 const zigVersion = execFileSync(zig, ["version"], { encoding: "utf8" }).trim();
 sameCompiler(identityOf(modules.c), { compiler: "zig", version: zigVersion })
   ? ok(`c: identity matches the build's zig ${zigVersion}`)

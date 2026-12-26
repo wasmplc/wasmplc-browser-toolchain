@@ -5,9 +5,6 @@
   "micropython": {
     "revision": "06bcfd5b74c6d275ae0991a19dab8704299e4e05"
   },
-  "zig": {
-    "version": "0.17.1"
-  },
   "llvm": {
     "revision": "ca7933e47d3a3451d81e72ac174dcb5aa28b59d1",
     "tag": "llvmorg-22.1.8"
@@ -19,12 +16,6 @@
   },
   "wasi-sdk": {
     "version": "29.0"
-  },
-  "wasmplc-server": {
-    "revision": "27d4342ca298ec730f534991dc1dbbbeae57c7fd"
-  },
-  "wasmplc-core": {
-    "revision": "f0f68dad5a27085a57fc3ea6c007908ffe2c5ecb"
   },
   "rust": {
     "revision": "58cf8f9c35b355199727627d07ae34a4e2846d67",

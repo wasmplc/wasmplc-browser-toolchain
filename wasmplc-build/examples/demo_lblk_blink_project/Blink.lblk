@@ -1,0 +1,116 @@
+{
+  "kind": "lblk",
+  "version": 0,
+  "pou": "Blink",
+  "pouType": "program",
+  "declarations": "VAR\n    lamp AT %QX0.0 : BOOL;\nEND_VAR\nVAR\n    on_done : BOOL; (* the on second is over *)\n    off_done : BOOL; (* the off second is over *)\nEND_VAR",
+  "workspace": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "plc_set",
+          "id": "on_set",
+          "x": 20,
+          "y": 20,
+          "fields": {
+            "NAME": "on_done"
+          },
+          "inputs": {
+            "VALUE": {
+              "block": {
+                "type": "plc_on_delay",
+                "id": "on_time",
+                "fields": {
+                  "INSTANCE": "timer1",
+                  "PT": 1,
+                  "UNIT": "s"
+                },
+                "inputs": {
+                  "IN": {
+                    "block": {
+                      "type": "logic_negate",
+                      "id": "on_not",
+                      "inputs": {
+                        "BOOL": {
+                          "block": {
+                            "type": "plc_get",
+                            "id": "on_reads",
+                            "fields": {
+                              "NAME": "off_done"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "next": {
+            "block": {
+              "type": "plc_set",
+              "id": "off_set",
+              "fields": {
+                "NAME": "off_done"
+              },
+              "inputs": {
+                "VALUE": {
+                  "block": {
+                    "type": "plc_on_delay",
+                    "id": "off_time",
+                    "fields": {
+                      "INSTANCE": "timer2",
+                      "PT": 1,
+                      "UNIT": "s"
+                    },
+                    "inputs": {
+                      "IN": {
+                        "block": {
+                          "type": "plc_get",
+                          "id": "off_reads",
+                          "fields": {
+                            "NAME": "on_done"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "next": {
+                "block": {
+                  "type": "plc_set",
+                  "id": "lamp_set",
+                  "fields": {
+                    "NAME": "lamp"
+                  },
+                  "inputs": {
+                    "VALUE": {
+                      "block": {
+                        "type": "logic_negate",
+                        "id": "lamp_not",
+                        "inputs": {
+                          "BOOL": {
+                            "block": {
+                              "type": "plc_get",
+                              "id": "lamp_reads",
+                              "fields": {
+                                "NAME": "on_done"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

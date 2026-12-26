@@ -1,0 +1,22 @@
+{
+  "schema": "wasmplc.project/v0",
+  "platform": null,
+  "config": {
+    "name": "Config0",
+    "resource": "Res0",
+    "tasks": [
+      {
+        "name": "task0",
+        "interval_us": 10000,
+        "priority": 0
+      }
+    ],
+    "instances": [
+      {
+        "name": "instance0",
+        "pou": "Blink",
+        "task": "task0"
+      }
+    ]
+  }
+}

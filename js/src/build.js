@@ -23,8 +23,8 @@
 //   /zig/rt/...                   the C runtime zig links (gen-cc.mjs's rt/)
 //   /bin/zig, iecf, mpy-cross, wasm-opt   empty: wasmplc-build checks its
 //                                 tools are there (the host runs them)
-//   /src/wasmplc-server/toolchain the C the build compiles beside a program
-//   /src/wasmplc-core/modkit      its libm and printf
+//   /src/wasmplc-toolchain/wasmplc-build the C the build compiles beside a program
+//   /src/wasmplc-toolchain/modkit      its libm and printf
 import { newFs, runWasi } from "./wasi.js";
 import { wasmOpt } from "./wasm-opt.js";
 
@@ -143,7 +143,7 @@ export function build(tools, fs, args, { env = {}, log, onOutput } = {}) {
       WASMPLC_MPY_CROSS: "/bin/mpy-cross",
       WASMPLC_WASM_OPT: "/bin/wasm-opt",
       WASMPLC_WAMRC_BIN: "/bin/wamrc",
-      WASMPLC_TOOLCHAIN_DIR: "/src/wasmplc-server/toolchain",
+      WASMPLC_TOOLCHAIN_DIR: "/src/wasmplc-toolchain/wasmplc-build",
       ...env,
     },
     dirs: ["home", "cache", "tmp"],

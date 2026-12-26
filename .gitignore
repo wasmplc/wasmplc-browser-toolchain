@@ -8,3 +8,4 @@ node_modules/
 /wamrc/build/
 /rust/driver/target/
 /rust/bootstrap.toml
+/iecf/target/

@@ -24,8 +24,6 @@
 #   IECF_DIR    the iecf checkout (default ../iecf)
 #   MPY_DIR     the MicroPython checkout (default ../micropython)
 #   LLVM_DIR    the llvm-project checkout (default ../llvm-project)
-#   SERVER_DIR  the wasmplc-server checkout (default ../wasmplc-server)
-#   CORE_DIR    the wasmplc-core checkout (default ../wasmplc-core)
 #   RUST_DIR    the Rust checkout (default ../rust)
 #   WAMR_DIR    the wasm-micro-runtime checkout (default ../wasm-micro-runtime)
 #   BINARYEN_DIR  the binaryen checkout (default ../binaryen)
@@ -42,10 +40,10 @@ pin() { node -e "console.log(require('./pins.json')$1)"; }
 IECF_DIR=$(cd "${IECF_DIR:-../iecf}" && pwd)
 MPY_DIR=$(cd "${MPY_DIR:-../micropython}" && pwd)
 LLVM_DIR=$(cd "${LLVM_DIR:-../llvm-project}" && pwd)
-SERVER_DIR=$(cd "${SERVER_DIR:-../wasmplc-server}" && pwd)
-CORE_DIR=$(cd "${CORE_DIR:-../wasmplc-core}" && pwd)
 RUST_DIR=$(cd "${RUST_DIR:-../rust}" && pwd)
-ZIG=${ZIG:-$(cd .. && pwd)/wasmplc-server/dist/zig-$(pin .zig.version)-host/ziglang/zig}
+# zig's version is the module kit's (modkit/src/wasm_cc.rs), not pins.json's.
+ZIG_VERSION=$(node tools/zig-version.mjs)
+ZIG=${ZIG:-$(cd .. && pwd)/wasmplc-server/dist/zig-$ZIG_VERSION-host/ziglang/zig}
 export MPY_DIR LLVM_DIR ZIG WAMR_DIR BINARYEN_DIR UNPINNED
 
 at_pin() { # name dir revision [patch]
@@ -61,10 +59,8 @@ at_pin() { # name dir revision [patch]
 at_pin iecf "$IECF_DIR" "$(pin .iecf.revision)"
 at_pin micropython "$MPY_DIR" "$(pin .micropython.revision)"
 at_pin llvm "$LLVM_DIR" "$(pin .llvm.revision)" "$HERE/clang/wasi.patch"
-at_pin wasmplc-server "$SERVER_DIR" "$(pin '["wasmplc-server"].revision')"
-at_pin wasmplc-core "$CORE_DIR" "$(pin '["wasmplc-core"].revision')"
 at_pin rust "$RUST_DIR" "$(pin .rust.revision)"
-[ "$("$ZIG" version)" = "$(pin .zig.version)" ] || { echo "zig: $ZIG is $("$ZIG" version), pins.json says $(pin .zig.version)"; exit 1; }
+[ "$("$ZIG" version)" = "$ZIG_VERSION" ] || { echo "zig: $ZIG is $("$ZIG" version), modkit/src/wasm_cc.rs pins $ZIG_VERSION"; exit 1; }
 
 B=$HERE/target/checkers
 rm -rf "$B" dist && mkdir -p "$B/iecf" dist
@@ -94,13 +90,17 @@ echo '}}' >> "$B/manifest.json"
 # builds run here once (tools/prebuild.mjs), which also tests them.
 T=$B/build
 mkdir -p "$T"
-(cd "$SERVER_DIR/toolchain" && cargo build --quiet --locked --release --target wasm32-wasip1 --bin wasmplc-build)
-cp "$SERVER_DIR/target/wasm32-wasip1/release/wasmplc-build.wasm" "$T/"
+# wasmplc-build is this repository's own (wasmplc-build/, with the module kit
+# in modkit/): it was the server's and core's until 2026-12-26, built from
+# their checkouts at commits pins.json named - while the server's package
+# needed this build.
+cargo build --quiet --locked --release --target wasm32-wasip1 --bin wasmplc-build
+cp "target/wasm32-wasip1/release/wasmplc-build.wasm" "$T/"
 (cd "$IECF_DIR" && cargo build --quiet --locked --release --target wasm32-wasip1 -p iecf-cli)
 cp "$IECF_DIR/target/wasm32-wasip1/release/iecf.wasm" "$T/"
 cp "$B/micropython/mpy-cross.wasm" "$B/micropython/mpy-cross-legacy.wasm" "$B/cpp/cc.wasm" "$T/"
 node tools/pack.mjs "$T/sysroot.pack" --sysroot "$(dirname "$ZIG")/lib" "$B/cpp/rt" clang/build/gen/headers.inc
-node tools/pack.mjs "$T/sources.pack" --sources "$SERVER_DIR" "$CORE_DIR"
+node tools/pack.mjs "$T/sources.pack" --sources "$HERE"
 tools/binaryen.sh "$T/binaryen.js"
 # Wasm 3.0 exceptions (exnref) in Node 22 are behind a flag; Node 24 has them.
 node --experimental-wasm-exnref tools/prebuild.mjs "$T"
@@ -143,9 +143,9 @@ node --input-type=module -e "
   const files = list('$B/build-files');
   const rust = list('$B/rust-files');
   const pins = JSON.parse(readFileSync('pins.json', 'utf8'));
-  m.build = { files, identity: { cc: { compiler: 'zig', version: pins.zig.version }, compiler: m.checkers.iecf.identity,
+  m.build = { files, identity: { cc: { compiler: 'zig', version: '$ZIG_VERSION' }, compiler: m.checkers.iecf.identity,
     micropython: pins.micropython.revision,
-    wamrc: JSON.parse(readFileSync('$B/wamrc/identity.json', 'utf8')), 'wasmplc-server': '$(git -C "$SERVER_DIR" rev-parse HEAD)' } };
+    wamrc: JSON.parse(readFileSync('$B/wamrc/identity.json', 'utf8')), 'wasmplc-toolchain': '$(git -C "$HERE" rev-parse HEAD)' } };
   m.rust = { files: rust, identity: { compiler: 'rustc', version: pins.rust.version, commit: pins.rust.revision.slice(0, 12) } };
   writeFileSync('dist/manifest.json', JSON.stringify(m, null, 2) + '\n');
   for (const [n, c] of [...Object.entries(m.checkers), ...Object.entries(files), ...Object.entries(rust)])

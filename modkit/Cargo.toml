@@ -1,0 +1,21 @@
+[package]
+name = "wasmplc-modkit"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+description = "The module kit: the one wasm compiler (wasm_cc), the module's custom sections (wasm_sections), the process-image layout (gen_layout), and the libm and printf a module without a C library links. See README.md."
+# The port of the kit's Python modules (wasm_cc.py, wasm_sections.py,
+# gen_layout.py), removed once nothing imported them (2026-12-17: the
+# toolchain to Rust, both compilers).
+publish = false
+
+[lib]
+name = "wasmplc_modkit"
+path = "src/lib.rs"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+sha2 = "0.10"
+tempfile = "3"

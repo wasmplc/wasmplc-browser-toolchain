@@ -32,6 +32,35 @@ once (`check --make-pch`) and reused while they stay the same, so a check
 after the first takes about 100 ms. A missing header is still reported
 on its line.
 
+## What is here
+
+- **`wasmplc-build/`** - the build: a project's Structured Text (through
+  iecf or matiec), Python tasks or C made a WasmPLC program, and its
+  native code. One program, `wasmplc-build`: an engineering server runs it
+  natively, a browser runs it as WebAssembly (`build.sh` builds that).
+  With it the C it compiles beside a program, MicroPython's port (`mpy/`),
+  the examples and `plctest.py`. Its own book: `wasmplc-build/README.md`,
+  `IECF.md`, `PYTHON.md`, `MATIEC.md`, `WAMRC.md`.
+- **`modkit/`** - the module kit the build compiles with: the one way zig
+  is called (`wasm_cc`, which pins zig's version), a program's custom
+  sections, the process-image layout, and the `libm` and `printf` a program
+  without a C library links.
+- **`wasm-tool/`** - the runner of the compilers built to WebAssembly, for
+  a server: `zig`, `iecf`, `mpy-cross` and `wasm-opt` there are links to it.
+- **`iecf/`, `micropython/`, `aro/`, `clang/`, `wamrc/`, `rust/`** - each
+  compiler built to WebAssembly; **`js/`** - what a browser loads them with.
+
+The first three were the engineering server's (`toolchain/`, `wasm-tool/`)
+and wasmplc-core's (`modkit/`) until 2026-12-26: this repository built
+`wasmplc-build` from their checkouts at commits `pins.json` named, while
+the server's package needed this repository's build. It builds from itself
+alone now. Its tests need more: they run what they build on the Linux
+runtime's scan engine (`wasmplc-runtime-linux/build.sh`) and read the
+server's catalog (`wasmplc-server` beside this repository, or
+`WASMPLC_SERVER_DIR`). `cargo test` at the root runs the three crates'
+tests (a workspace; `iecf/` is one of its own, which loads only with the
+iecf checkout linked).
+
 ## Identity
 
 Every checker carries the compiler it corresponds to in a

@@ -1,7 +1,7 @@
 #!/bin/sh
 # wamrc, WAMR's ahead-of-time compiler (.wasm to the controller's own
 # machine code, .aot), built to WebAssembly: one file for the browser and
-# for every engineering server (wasmplc-server's toolchain/WAMRC.md).
+# for every engineering server (wasmplc-server's wasmplc-toolchain/wasmplc-build/WAMRC.md).
 #
 #   wamrc/build.sh <out>    writes <out>/wamrc.wasm and <out>/identity.json
 #

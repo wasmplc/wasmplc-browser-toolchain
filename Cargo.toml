@@ -1,14 +1,18 @@
+# The workspace of the build and what it is made of: wasmplc-build (the
+# program a server runs natively and a browser runs as WebAssembly), the
+# module kit it compiles with, and the runner of the compilers built to
+# WebAssembly. They were in the server's repository (toolchain/, wasm-tool/)
+# and in wasmplc-core (modkit/) until 2026-12-26; the toolchain is one
+# repository now, and needs no other to build.
 [workspace]
-members = ["iecf"]
-# the iecf checkout (build.sh links it): its own workspace
-exclude = [".iecf"]
-resolver = "3"
+resolver = "2"
+members = ["wasmplc-build", "modkit", "wasm-tool"]
+# Workspaces of their own: the iecf checker (iecf/, which loads only with
+# the iecf checkout linked as .iecf), that checkout, and rustc's driver.
+exclude = ["iecf", ".iecf", "rust"]
 
-# Every checker is downloaded by the browser, so built for size.
-[profile.wasm]
-inherits = "release"
-opt-level = "z"
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = true
+# As the server's workspace has it, which builds these crates too: the same
+# wasmplc-build from either.
+[profile.release]
+lto = "thin"
+codegen-units = 4

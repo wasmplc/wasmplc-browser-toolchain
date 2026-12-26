@@ -3,7 +3,7 @@
 // under a name with its content's hash in it, and a manifest.
 //
 //   node --experimental-wasm-exnref tools/toolchain-files.mjs <server tools> \
-//        <wasmplc-build.wasm> <wasmplc-server dir> <wasmplc-core dir> <out>
+//        <wasmplc-build.wasm> <out>
 //
 //   <server tools>: what tools/server-tools.mjs laid out
 //   the two checkouts: the ones wasmplc-build.wasm and the server are of
@@ -26,8 +26,10 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 
-const [tools, buildWasm, server, core, out] = process.argv.slice(2).map((path) => resolve(path));
-if (!out) throw new Error("node tools/toolchain-files.mjs <server tools> <wasmplc-build.wasm> <wasmplc-server dir> <wasmplc-core dir> <out>");
+const [tools, buildWasm, out] = process.argv.slice(2).map((path) => resolve(path));
+if (!out) throw new Error("node tools/toolchain-files.mjs <server tools> <wasmplc-build.wasm> <out>");
+// The C a build compiles beside a program is this repository's own.
+const repo = new URL("..", import.meta.url).pathname;
 const here = (name) => new URL(name, import.meta.url).pathname;
 const node = (...args) => execFileSync(process.execPath, [...process.execArgv, ...args], { stdio: "inherit" });
 // Among the server's tools, or in the package's own folder beside them.
@@ -46,7 +48,7 @@ try {
   for (const name of compilers) symlinkSync(join(tools, `${name}.wasm`), join(work, `${name}.wasm`));
   copyFileSync(buildWasm, join(work, "wasmplc-build.wasm"));
   node(here("pack.mjs"), join(work, "sysroot.pack"), `zig=${join(tools, "zig")}`);
-  node(here("pack.mjs"), join(work, "sources.pack"), "--sources", server, core);
+  node(here("pack.mjs"), join(work, "sources.pack"), "--sources", repo);
   // Builds with them, which tests them, and keeps the compiled libraries.
   node(here("prebuild.mjs"), work);
 

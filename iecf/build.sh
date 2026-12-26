@@ -8,7 +8,7 @@
 #
 #   IECF_DIR          the iecf checkout (default ../iecf). Its commit is not
 #                     compared with pins.json: ../build.sh does that.
-#   CARGO_TARGET_DIR  where cargo builds (default target)
+#   CARGO_TARGET_DIR  where cargo builds (default iecf/target)
 set -e
 command -v cargo >/dev/null || PATH=$HOME/.cargo/bin:$PATH
 mkdir -p "${1:?usage: iecf/build.sh <dir>}"
@@ -16,8 +16,9 @@ OUT=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
 IECF_DIR=$(cd "${IECF_DIR:-../iecf}" && pwd)
 ln -sfn "$IECF_DIR" .iecf # iecf/Cargo.toml
-cargo build --quiet --locked -p iecf-checker --target wasm32-unknown-unknown --profile wasm
-cp "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/wasm/iecf_checker.wasm" "$OUT/checker.wasm"
+# In iecf/: the checker is a workspace of its own (iecf/Cargo.toml).
+(cd iecf && cargo build --quiet --locked --target wasm32-unknown-unknown --profile wasm)
+cp "${CARGO_TARGET_DIR:-iecf/target}/wasm32-unknown-unknown/wasm/iecf_checker.wasm" "$OUT/checker.wasm"
 # Its version and commit, as `iecf --version` gives them (0.0.1+b82f0f1a1eb6):
 # the checker computes them from the checkout as the binary does.
 v=$(node -e "

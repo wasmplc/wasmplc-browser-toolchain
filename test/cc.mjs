@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { runWasi } from "../js/src/wasi.js";
 
-const [ccPath, rtDir, embed = join(import.meta.dirname, "../../wasmplc-server/toolchain/mpy/micropython_embed")] = process.argv.slice(2);
+const [ccPath, rtDir, embed = join(import.meta.dirname, "../wasmplc-build/mpy/micropython_embed")] = process.argv.slice(2);
 const zig = process.env.ZIG;
 if (!zig) throw new Error("ZIG=<the pinned zig>");
 const lib = join(dirname(zig), "lib");
@@ -145,7 +145,7 @@ extern "C" __attribute__((export_name("scan"))) int scan(int dt) { timers[0].run
 
 // ---- the MicroPython VM, as a build with Python tasks compiles it ----
 {
-  const mpy = join(import.meta.dirname, "../../wasmplc-server/toolchain/mpy");
+  const mpy = join(import.meta.dirname, "../wasmplc-build/mpy");
   const files = {};
   for (const [k, v] of Object.entries(tree(embed, "embed"))) if (k.endsWith(".h")) files[k] = v;
   for (const d of ["", "eh"]) for (const name of readdirSync(join(mpy, d))) if (name.endsWith(".h")) files[`mpy/${d ? d + "/" : ""}${name}`] = readFileSync(join(mpy, d, name));
@@ -163,7 +163,7 @@ extern "C" __attribute__((export_name("scan"))) int scan(int dt) { timers[0].run
 // In both forms: Wasm 3.0's (try_table, exnref; the default) and the legacy.
 const EXNREF = ["-mllvm", "-wasm-use-legacy-eh=false"];
 for (const [form, extra] of [["exnref", EXNREF], ["legacy", []]]) {
-  const eh = join(import.meta.dirname, "../../wasmplc-server/toolchain/mpy/eh");
+  const eh = join(import.meta.dirname, "../wasmplc-build/mpy/eh");
   const files = {
     "eh/setjmp.h": readFileSync(join(eh, "setjmp.h")),
     "wasm_eh_sjlj.c": readFileSync(join(eh, "wasm_eh_sjlj.c")),

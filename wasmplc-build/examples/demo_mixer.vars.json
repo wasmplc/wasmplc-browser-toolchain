@@ -1,0 +1,26 @@
+{
+  "identity": {
+    "name": "demo-mixer",
+    "version": "0.1.0",
+    "git": null,
+    "built": null
+  },
+  "process_image": [
+    { "path": "Main.di0", "c_name": "di0", "type": "BOOL", "flags": ["input"] },
+    { "path": "Main.di1", "c_name": "di1", "type": "BOOL", "flags": ["input"] },
+    { "path": "Main.dout0", "c_name": "dout0", "type": "BOOL", "flags": ["output"] },
+    { "path": "Main.dout1", "c_name": "dout1", "type": "BOOL", "flags": ["output"] },
+    { "path": "Main.ai0", "c_name": "ai0", "type": "DINT", "flags": ["input"] },
+    { "path": "Main.ao0", "c_name": "ao0", "type": "DINT", "flags": ["output"] },
+    { "path": "Main.sp", "c_name": "sp", "type": "REAL", "flags": ["input"] },
+    { "path": "Main.pv", "c_name": "pv", "type": "REAL", "flags": ["output"] },
+    { "path": "Main.out", "c_name": "out", "type": "REAL", "flags": ["output"] },
+    { "path": "Main.scan_count", "c_name": "scan_count", "type": "UDINT", "flags": ["output"] },
+    { "path": "Main.status_word", "c_name": "status_word", "type": "UDINT", "flags": ["output"] }
+  ],
+  "retain": [
+    { "path": "GVL.retained_counter", "c_name": "retained_counter", "type": "UDINT", "flags": ["output"] },
+    { "path": "GVL.totalizer_ul", "c_name": "totalizer_ul", "type": "LINT", "flags": ["output"] },
+    { "path": "GVL.pid_integral", "c_name": "pid_integral", "type": "REAL", "flags": ["output"] }
+  ]
+}

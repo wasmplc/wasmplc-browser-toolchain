@@ -5,14 +5,14 @@
 //
 //   node tools/pack.mjs <out.pack> <dir in the pack>=<directory on disk> ...
 //   node tools/pack.mjs <out.pack> --sysroot <zig lib dir> <rt dir> [<headers.inc>]
-//   node tools/pack.mjs <out.pack> --sources <wasmplc-server dir> <wasmplc-core dir>
+//   node tools/pack.mjs <out.pack> --sources <this repository>
 //
 // --sysroot: zig's portable C headers (none for another processor) and its
 // C runtime, at /zig/lib and /zig/rt; with headers.inc (clang/gen.mjs: the
 // C++ checker's standard headers and all they include), those too, so C++
 // compiles with exactly the headers the checker knows. --sources: the C wasmplc-build
-// compiles beside a program, at /src/wasmplc-server/toolchain and
-// /src/wasmplc-core/modkit, the Python debugger's own tree too.
+// compiles beside a program, at /src/wasmplc-toolchain/wasmplc-build and
+// /src/wasmplc-toolchain/modkit, the Python debugger's own tree too.
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -56,11 +56,11 @@ function sysroot(zigLib, rt, headersInc) {
 }
 
 // The MicroPython trees a build compiles are made, not kept in git (`make -C
-// toolchain/mpy`, and toolchain/mpy/debug for the debugger's): one not made
+// wasmplc-toolchain/wasmplc-build/mpy`, and wasmplc-toolchain/wasmplc-build/mpy/debug for the debugger's): one not made
 // is a pack that builds no Python, or none for the debugger - which is what
 // wasmplc.com served on 2026-12-25 ("MicroPython embed sources not found at
-// /src/wasmplc-server/toolchain/mpy/debug/micropython_embed"). Every folder
-// with a Makefile under toolchain/mpy must have its tree made.
+// /src/wasmplc-toolchain/wasmplc-build/mpy/debug/micropython_embed"). Every folder
+// with a Makefile under wasmplc-toolchain/wasmplc-build/mpy must have its tree made.
 function embedTreesMade(mpy) {
   const missing = [mpy, ...readdirSync(mpy).map((name) => join(mpy, name))]
     .filter((dir) => statSync(dir).isDirectory() && existsSync(join(dir, "Makefile")))
@@ -69,17 +69,17 @@ function embedTreesMade(mpy) {
   if (missing.length) throw new Error(`pack --sources: not made:\n  ${missing.join("\n  ")}`);
 }
 
-function sources(server, core) {
-  const toolchain = join(server, "toolchain");
+function sources(repo) {
+  const toolchain = join(repo, "wasmplc-build");
   embedTreesMade(join(toolchain, "mpy"));
   const own = {};
   for (const name of readdirSync(toolchain).sort())
-    if (/\.[ch]$/.test(name)) own[`src/wasmplc-server/toolchain/${name}`] = readFileSync(join(toolchain, name));
+    if (/\.[ch]$/.test(name)) own[`src/wasmplc-toolchain/wasmplc-build/${name}`] = readFileSync(join(toolchain, name));
   return {
     ...own,
-    ...tree(join(toolchain, "mpy"), "src/wasmplc-server/toolchain/mpy", (r) => /(^|\/)build-embed$/.test(r)),
-    ...tree(join(core, "modkit/libm"), "src/wasmplc-core/modkit/libm"),
-    ...tree(join(core, "modkit/printf"), "src/wasmplc-core/modkit/printf"),
+    ...tree(join(toolchain, "mpy"), "src/wasmplc-toolchain/wasmplc-build/mpy", (r) => /(^|\/)build-embed$/.test(r)),
+    ...tree(join(repo, "modkit/libm"), "src/wasmplc-toolchain/modkit/libm"),
+    ...tree(join(repo, "modkit/printf"), "src/wasmplc-toolchain/modkit/printf"),
   };
 }
 
@@ -87,7 +87,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const [out, ...rest] = process.argv.slice(2);
   let files;
   if (rest[0] === "--sysroot") files = sysroot(rest[1], rest[2], rest[3]);
-  else if (rest[0] === "--sources") files = sources(rest[1], rest[2]);
+  else if (rest[0] === "--sources") files = sources(rest[1]);
   else {
     files = {};
     for (const arg of rest) {

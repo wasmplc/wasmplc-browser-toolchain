@@ -1,0 +1,17 @@
+PROGRAM main
+VAR
+    di0 AT %IX0.0 : BOOL;
+    dout0 AT %QX0.0 : BOOL;
+END_VAR
+
+  LD di0
+  ST dout0
+
+END_PROGRAM
+
+CONFIGURATION Config0
+    RESOURCE Res0 ON PLC
+        TASK task0(INTERVAL := T#10ms, PRIORITY := 0);
+        PROGRAM instance0 WITH task0 : main;
+    END_RESOURCE
+END_CONFIGURATION

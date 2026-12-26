@@ -1,0 +1,220 @@
+{
+  "kind": "lblk",
+  "version": 0,
+  "pou": "Fill",
+  "pouType": "program",
+  "declarations": "VAR\n    level : INT; (* the tank, 0 to 100 *)\n    pump : BOOL;\n    full : BOOL;\n    pumped : DINT; (* scans the pump has run *)\nEND_VAR",
+  "workspace": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "controls_if",
+          "id": "0yjU|)@zaQM|r~l@.E+Q",
+          "x": 20,
+          "y": 20,
+          "extraState": {
+            "elseIfCount": 1
+          },
+          "inputs": {
+            "DO0": {
+              "block": {
+                "type": "plc_set",
+                "id": "pEOq^@(lmxY4(+`~$O4?",
+                "fields": {
+                  "NAME": "pump"
+                },
+                "inputs": {
+                  "VALUE": {
+                    "block": {
+                      "type": "logic_boolean",
+                      "id": ";Byv6qkUz1CdcSn==`g$",
+                      "fields": {
+                        "BOOL": "TRUE"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "DO1": {
+              "block": {
+                "type": "plc_set",
+                "id": ",d69ec=^_?;((nmJ+gnN",
+                "fields": {
+                  "NAME": "pump"
+                },
+                "inputs": {
+                  "VALUE": {
+                    "block": {
+                      "type": "logic_boolean",
+                      "id": "Y`14kxVy!T@NqXg9Y~fI",
+                      "fields": {
+                        "BOOL": "FALSE"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "IF0": {
+              "block": {
+                "type": "logic_compare",
+                "id": "ZpJ_0%*$HY~cZAEg7S.k",
+                "fields": {
+                  "OP": "LTE"
+                },
+                "inputs": {
+                  "A": {
+                    "block": {
+                      "type": "plc_get",
+                      "id": "WOr=2ugz[?%bS!C=u4?l",
+                      "fields": {
+                        "NAME": "level"
+                      }
+                    }
+                  },
+                  "B": {
+                    "block": {
+                      "type": "math_number",
+                      "id": "4!O~j+,F3.K$=ftp,N(s",
+                      "fields": {
+                        "NUM": 20
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "IF1": {
+              "block": {
+                "type": "logic_compare",
+                "id": "%OuM78{[7t0N:yHg.?Q)",
+                "fields": {
+                  "OP": "GTE"
+                },
+                "inputs": {
+                  "A": {
+                    "block": {
+                      "type": "plc_get",
+                      "id": "Svz{S_E!-Y_brIBf_`XV",
+                      "fields": {
+                        "NAME": "level"
+                      }
+                    }
+                  },
+                  "B": {
+                    "block": {
+                      "type": "math_number",
+                      "id": "6]#7k=esIe%8jh0*?r{n",
+                      "fields": {
+                        "NUM": 80
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "plc_set",
+          "id": ",_tp6P~w{0t[N-2!FC)Y",
+          "x": 20,
+          "y": 220,
+          "fields": {
+            "NAME": "full"
+          },
+          "inputs": {
+            "VALUE": {
+              "block": {
+                "type": "logic_compare",
+                "id": "$h@%t=k?p_!^{{Ba3*]7",
+                "fields": {
+                  "OP": "GTE"
+                },
+                "inputs": {
+                  "A": {
+                    "block": {
+                      "type": "plc_get",
+                      "id": "^0q^H/7H3jr1ll#l[zL$",
+                      "fields": {
+                        "NAME": "level"
+                      }
+                    }
+                  },
+                  "B": {
+                    "block": {
+                      "type": "math_number",
+                      "id": "v~wnQRQ(r}C!iGF`01o~",
+                      "fields": {
+                        "NUM": 80
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "controls_if",
+          "id": "RNKMO#{cwjdTMTqAmE7Z",
+          "x": 20,
+          "y": 300,
+          "inputs": {
+            "DO0": {
+              "block": {
+                "type": "plc_set",
+                "id": "7kN+]E:[/*fcyf6UB2o/",
+                "fields": {
+                  "NAME": "pumped"
+                },
+                "inputs": {
+                  "VALUE": {
+                    "block": {
+                      "type": "math_arithmetic",
+                      "id": "7A]vAApXsxY.Ir!Qm;.-",
+                      "fields": {
+                        "OP": "ADD"
+                      },
+                      "inputs": {
+                        "A": {
+                          "block": {
+                            "type": "plc_get",
+                            "id": ";8kw$W?WV2/{Q4F[gj@i",
+                            "fields": {
+                              "NAME": "pumped"
+                            }
+                          }
+                        },
+                        "B": {
+                          "block": {
+                            "type": "math_number",
+                            "id": "R(gA_E.mCo^:Q?MtE=^M",
+                            "fields": {
+                              "NUM": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "IF0": {
+              "block": {
+                "type": "plc_get",
+                "id": "!1M%eQt7kl{{a,Q+NaWG",
+                "fields": {
+                  "NAME": "pump"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

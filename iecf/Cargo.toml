@@ -24,3 +24,17 @@ unsafe_code = "deny"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# Its own workspace, apart from the repository root's: it loads only with
+# the iecf checkout linked as ../.iecf (build.sh links it), and the root's
+# crates must build without one.
+[workspace]
+
+# Every checker is downloaded by the browser, so built for size.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

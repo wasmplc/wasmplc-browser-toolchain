@@ -14,6 +14,7 @@
 //   <out>/identity.json          what each is, from pins.json
 //
 // Given to the server's package with WASM_TOOLS=<out> (packaging/build-deb.sh).
+import { zigVersion } from "./zig-version.mjs";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { addPack, newFs } from "../js/src/build.js";
@@ -33,7 +34,7 @@ for (const [path, bytes] of fs.files) {
   writeFileSync(join(out, path), bytes);
 }
 const identity = {
-  cc: { compiler: "zig", version: pins.zig.version },
+  cc: { compiler: "zig", version: zigVersion() },
   iecf: { compiler: "iecf", commit: pins.iecf.revision },
   "mpy-cross": { compiler: "micropython", commit: pins.micropython.revision },
   "mpy-cross-legacy": { compiler: "micropython", commit: pins.micropython.revision },

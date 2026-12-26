@@ -1,0 +1,243 @@
+{
+  "kind": "lblk",
+  "version": 0,
+  "pou": "Doorbell",
+  "pouType": "program",
+  "declarations": "VAR\n    button : BOOL; (* the doorbell's button *)\n    door : BOOL; (* the door is open *)\n    bell : BOOL;\n    alarm : BOOL;\n    presses : INT;\n    sum : INT;\n    speed : REAL;\nEND_VAR",
+  "workspace": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "plc_set",
+          "id": "bell_set",
+          "x": 20,
+          "y": 20,
+          "fields": {
+            "NAME": "bell"
+          },
+          "inputs": {
+            "VALUE": {
+              "block": {
+                "type": "plc_pulse",
+                "id": "bell_pulse",
+                "fields": {
+                  "INSTANCE": "timer1",
+                  "PT": 1,
+                  "UNIT": "s"
+                },
+                "inputs": {
+                  "IN": {
+                    "block": {
+                      "type": "plc_edge",
+                      "id": "press_edge",
+                      "fields": {
+                        "EDGE": "RISING",
+                        "INSTANCE": "edge1"
+                      },
+                      "inputs": {
+                        "IN": {
+                          "block": {
+                            "type": "plc_get",
+                            "id": "press_button",
+                            "fields": {
+                              "NAME": "button"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "next": {
+            "block": {
+              "type": "plc_set",
+              "id": "presses_set",
+              "fields": {
+                "NAME": "presses"
+              },
+              "inputs": {
+                "VALUE": {
+                  "block": {
+                    "type": "plc_count_up",
+                    "id": "press_count",
+                    "fields": {
+                      "INSTANCE": "counter1"
+                    },
+                    "inputs": {
+                      "CU": {
+                        "block": {
+                          "type": "plc_get",
+                          "id": "count_button",
+                          "fields": {
+                            "NAME": "button"
+                          }
+                        }
+                      },
+                      "R": {
+                        "block": {
+                          "type": "plc_get",
+                          "id": "count_door",
+                          "fields": {
+                            "NAME": "door"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "controls_if",
+          "id": "alarm_if",
+          "x": 20,
+          "y": 200,
+          "extraState": {
+            "hasElse": true
+          },
+          "inputs": {
+            "DO0": {
+              "block": {
+                "type": "plc_turn",
+                "id": "alarm_on",
+                "fields": {
+                  "NAME": "alarm",
+                  "STATE": "TRUE"
+                }
+              }
+            },
+            "ELSE": {
+              "block": {
+                "type": "plc_turn",
+                "id": "alarm_off",
+                "fields": {
+                  "NAME": "alarm",
+                  "STATE": "FALSE"
+                }
+              }
+            },
+            "IF0": {
+              "block": {
+                "type": "plc_on_delay",
+                "id": "door_timer",
+                "fields": {
+                  "INSTANCE": "timer2",
+                  "PT": 2,
+                  "UNIT": "s"
+                },
+                "inputs": {
+                  "IN": {
+                    "block": {
+                      "type": "plc_get",
+                      "id": "door_open",
+                      "fields": {
+                        "NAME": "door"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "plc_set",
+          "id": "sum_reset",
+          "x": 20,
+          "y": 360,
+          "fields": {
+            "NAME": "sum"
+          },
+          "inputs": {
+            "VALUE": {
+              "block": {
+                "type": "math_number",
+                "id": "sum_zero",
+                "fields": {
+                  "NUM": 0
+                }
+              }
+            }
+          },
+          "next": {
+            "block": {
+              "type": "controls_repeat",
+              "id": "sum_loop",
+              "fields": {
+                "TIMES": 5
+              },
+              "inputs": {
+                "DO": {
+                  "block": {
+                    "type": "plc_set",
+                    "id": "sum_add",
+                    "fields": {
+                      "NAME": "sum"
+                    },
+                    "inputs": {
+                      "VALUE": {
+                        "block": {
+                          "type": "math_arithmetic",
+                          "id": "sum_plus",
+                          "fields": {
+                            "OP": "ADD"
+                          },
+                          "inputs": {
+                            "A": {
+                              "block": {
+                                "type": "plc_get",
+                                "id": "sum_now",
+                                "fields": {
+                                  "NAME": "sum"
+                                }
+                              }
+                            },
+                            "B": {
+                              "block": {
+                                "type": "math_number",
+                                "id": "sum_two",
+                                "fields": {
+                                  "NUM": 2
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "next": {
+                "block": {
+                  "type": "plc_set",
+                  "id": "speed_set",
+                  "fields": {
+                    "NAME": "speed"
+                  },
+                  "inputs": {
+                    "VALUE": {
+                      "block": {
+                        "type": "math_number",
+                        "id": "speed_three",
+                        "fields": {
+                          "NUM": 3
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

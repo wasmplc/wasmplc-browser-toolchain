@@ -1,0 +1,60 @@
+[package]
+name = "wasmplc-toolchain"
+version = "0.1.0"
+edition = "2021"
+description = "The toolchain: a project's IEC source (iecf or matiec), Python tasks or hand-written C made a WasmPLC module, and its AOT code"
+# The Python toolchain it replaced (build.py and the modules it imported)
+# was removed on 2026-12-17, once the server ran this and the tests were Rust.
+publish = false
+
+[lib]
+name = "wasmplc_toolchain"
+path = "src/lib.rs"
+
+[[bin]]
+# The command the server runs (the Python's build.py had the same
+# subcommands and flags):
+# `spec`, `st`, `toolchain`, `configuration`.
+name = "wasmplc-build"
+path = "src/main.rs"
+
+[[bin]]
+# The comparison (the Python's plccompare.py): one project built with matiec and with iecf,
+# compared scan by scan on the real scan engine.
+name = "wasmplc-compare"
+path = "src/plccompare_main.rs"
+
+[dependencies]
+wasmplc-modkit = { path = "../modkit" }
+regex = "1"
+# The matiec modules: dicts the Python wrote out in insertion order.
+indexmap = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+# loop_check: Python tasks are checked on their real syntax tree, as
+# ast.parse gives it (Ruff's parser, set to Python 3.12's grammar).
+ruff_python_parser = "0.0.24"
+ruff_python_ast = "0.0.24"
+ruff_text_size = "0.0.24"
+# py_tasks: str.isidentifier(), on the XID tables Ruff's own lexer reads.
+unicode-ident = "1"
+# build: the CPUs this process may use (sched_getaffinity, as the Python's
+# os.sched_getaffinity), uname's machine for the host AOT target, $HOME's
+# fallback.
+libc = "0.2"
+# build: the build's own temporary directories and the kept objects'
+# whole-or-nothing writes.
+tempfile = "3"
+# build: the controller check reads descriptors as YAML 1.2 (maintained;
+# serde_yaml is not).
+yaml-rust2 = "0.13.2"
+
+[dev-dependencies]
+tempfile = "3"
+# No path into another repository, not even here: the package is built
+# from this repository and core's module kit alone (packaging/build-deb.sh),
+# and cargo resolves every member's dev-dependencies for any build. The
+# tests drive the scan engine with src/scan_engine_client.rs.
+# Tests read the catalog's descriptors, as the build reads them (YAML 1.2).
+yaml-rust2 = "0.13.2"

@@ -1,0 +1,24 @@
+[package]
+name = "wasmplc-wasm-tool"
+version = "0.1.0"
+edition = "2021"
+description = "Runs a compiler built to WebAssembly as a command, in Wasmtime"
+publish = false
+
+[dependencies]
+# Where the prepared code is kept (build/wasm_tool.rs): one rule, with the
+# server, which lets the sandbox read it.
+wasmplc-toolchain = { path = "../wasmplc-build" }
+serde_json = "1"
+wasmtime = { version = "52", default-features = false, features = ["std", "runtime", "cranelift", "parallel-compilation", "gc", "gc-null"] }
+wasmtime-wasi = { version = "52", default-features = false, features = ["p1"] }
+
+[features]
+# `--prepare-for` a CPU of another kind than the one it runs on: for the
+# machine that makes packages, and half as large again as without.
+every-cpu = ["wasmtime/all-arch"]
+
+[dev-dependencies]
+tempfile = "3"
+# The tests' tools are a few lines of WebAssembly text.
+wat = "1"

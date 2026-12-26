@@ -1,0 +1,16 @@
+{
+  "schema": "wasmplc.project/v0",
+  "platform": "x86-linux",
+  "config": {
+    "name": "Config0",
+    "resource": "Res0",
+    "tasks": [
+      { "name": "fast", "interval_us": 10000, "priority": 0 },
+      { "name": "super", "interval_us": 50000, "priority": 1 }
+    ],
+    "instances": [
+      { "name": "main_inst", "pou": "main", "task": "fast" },
+      { "name": "super_inst", "pou": "demo_py_super", "task": "super" }
+    ]
+  }
+}

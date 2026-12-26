@@ -1,0 +1,22 @@
+{
+  "version": 0,
+  "buses": [
+    { "name": "i2c0", "kind": "i2c", "params": { "device": "/dev/i2c-1" } },
+    { "name": "gpio0", "kind": "gpio", "params": { "chip": "/dev/gpiochip0" } }
+  ],
+  "io_modules": [
+    {
+      "name": "pcf8574_20",
+      "bus": "i2c0",
+      "descriptor": "nxp.pcf8574",
+      "protocol": "i2c-raw-byte",
+      "params": { "address": "0x20" },
+      "refresh_hz": 50
+    }
+  ],
+  "channels": [
+    { "owner": "pcf8574_20", "channel": "pin3", "direction": "input", "at": "%IX1.3" },
+    { "owner": "pcf8574_20", "channel": "pin4", "direction": "output", "at": "%QX0.4" },
+    { "owner": "gpio0", "channel": "5", "label": "gpio0_5", "direction": "input", "at": "%IX0.5" }
+  ]
+}
