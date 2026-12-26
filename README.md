@@ -53,8 +53,10 @@ on its line.
 The first three were the engineering server's (`toolchain/`, `wasm-tool/`)
 and wasmplc-core's (`modkit/`) until 2026-12-26: this repository built
 `wasmplc-build` from their checkouts at commits `pins.json` named, while
-the server's package needed this repository's build. It builds from itself
-alone now. Its tests need more: they run what they build on the Linux
+the server's package needed this repository's build. The build is from
+this repository alone now, but for one line it reads: WAMR's pin, which is
+wasmplc-core's (`deps.txt` - the WAMR every runtime is built from is the one
+`wamrc` compiles for; `tools/wamr-pin.mjs`). Its tests need more: they run what they build on the Linux
 runtime's scan engine (`wasmplc-runtime-linux/build.sh`) and read the
 server's catalog (`wasmplc-server` beside this repository, or
 `WASMPLC_SERVER_DIR`). `cargo test` at the root runs the three crates'

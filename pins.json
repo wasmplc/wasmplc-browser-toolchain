@@ -1,9 +1,15 @@
 {
   "iecf": {
-    "revision": "ec9a49f61d8b25ae8d81b573e37b8806b2fec8ca"
+    "repository": "https://github.com/wasmplc/iecf",
+    "revision": "b63eafb35f9e77e668812bb153fb8d41feeca1e7"
   },
   "micropython": {
+    "repository": "https://github.com/micropython/micropython",
     "revision": "06bcfd5b74c6d275ae0991a19dab8704299e4e05"
+  },
+  "matiec": {
+    "repository": "https://github.com/beremiz/matiec",
+    "revision": "7949c0bda1787de9c7cacaa4876ede49f85262dd"
   },
   "llvm": {
     "revision": "ca7933e47d3a3451d81e72ac174dcb5aa28b59d1",
@@ -20,10 +26,6 @@
   "rust": {
     "revision": "58cf8f9c35b355199727627d07ae34a4e2846d67",
     "version": "1.99.1"
-  },
-  "wasm-micro-runtime": {
-    "revision": "0ebddb6add67d58264892f277815ea02630f370b",
-    "tag": "WAMR-2.4.6-wasmplc.9"
   },
   "llvm-wamrc": {
     "repository": "https://github.com/wasmplc/llvm-project.git",

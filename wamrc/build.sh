@@ -6,7 +6,9 @@
 #   wamrc/build.sh <out>    writes <out>/wamrc.wasm and <out>/identity.json
 #
 #   WAMR_DIR   the wasm-micro-runtime checkout (default
-#              ../wasm-micro-runtime), at pins.json's revision; UNPINNED=1
+#              ../wasm-micro-runtime), at the revision wasmplc-core pins
+#              (its deps.txt: the WAMR every runtime is built from, so
+#              the WAMR this wamrc compiles for); UNPINNED=1
 #              takes it as it is
 #
 # Its LLVM is WasmPLC's fork, not the llvm-project checkout clang/ builds:
@@ -23,9 +25,9 @@ B=$HERE/build
 mkdir -p "$B"
 
 if [ "$UNPINNED" != 1 ]; then
-  [ "$(git -C "$WAMR_DIR" rev-parse HEAD)" = "$(pin '["wasm-micro-runtime"].revision')" ] \
+  [ "$(git -C "$WAMR_DIR" rev-parse HEAD)" = "$(node "$HERE/../tools/wamr-pin.mjs" revision)" ] \
     && [ -z "$(git -C "$WAMR_DIR" status --porcelain --untracked-files=no)" ] \
-    || { echo "wamrc: $WAMR_DIR is not at the revision pins.json names, unchanged"; exit 1; }
+    || { echo "wamrc: $WAMR_DIR is not at the revision wasmplc-core's deps.txt pins ($(node "$HERE/../tools/wamr-pin.mjs" tag)), unchanged"; exit 1; }
 fi
 
 # wasi-sdk, clang/'s when it has it.
@@ -113,6 +115,6 @@ ninja -C "$B/wamrc" aotclib vmlib CMakeFiles/wamrc.dir/main.c.obj
   $(for l in $LIBS; do echo "$L/wasm/$l"; done) -lwasi-emulated-mman -ldl \
   -Wl,--max-memory=4294967296 -Wl,-z,stack-size=8388608,--stack-first -Wl,--strip-all \
   -o "$OUT/wamrc.wasm"
-printf '{"compiler":"wamrc","version":"%s","commit":"%s"}\n' "$(pin '["wasm-micro-runtime"].tag' | sed 's/^WAMR-//')" \
+printf '{"compiler":"wamrc","version":"%s","commit":"%s"}\n' "$(node "$HERE/../tools/wamr-pin.mjs" tag | sed 's/^WAMR-//')" \
   "$(git -C "$WAMR_DIR" rev-parse HEAD)" > "$OUT/identity.json"
 ls -l "$OUT/wamrc.wasm"
