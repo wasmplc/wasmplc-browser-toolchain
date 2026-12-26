@@ -2,7 +2,7 @@
 // (wasmplc-server's server/src/browser_tools.rs): a folder with each file
 // under a name with its content's hash in it, and a manifest.
 //
-//   node --experimental-wasm-exnref tools/browser-files.mjs <server tools> \
+//   node --experimental-wasm-exnref tools/toolchain-files.mjs <server tools> \
 //        <wasmplc-build.wasm> <wasmplc-server dir> <wasmplc-core dir> <out>
 //
 //   <server tools>: what tools/server-tools.mjs laid out
@@ -27,7 +27,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 
 const [tools, buildWasm, server, core, out] = process.argv.slice(2).map((path) => resolve(path));
-if (!out) throw new Error("node tools/browser-files.mjs <server tools> <wasmplc-build.wasm> <wasmplc-server dir> <wasmplc-core dir> <out>");
+if (!out) throw new Error("node tools/toolchain-files.mjs <server tools> <wasmplc-build.wasm> <wasmplc-server dir> <wasmplc-core dir> <out>");
 const here = (name) => new URL(name, import.meta.url).pathname;
 const node = (...args) => execFileSync(process.execPath, [...process.execArgv, ...args], { stdio: "inherit" });
 // Among the server's tools, or in the package's own folder beside them.
@@ -41,7 +41,7 @@ const wamrc = [tools, join(dirname(tools), "wamrc")]
 // have it: tools/server-tools.mjs lays it out since 2026-12-25.
 const compilers = ["cc", "iecf", "mpy-cross", "mpy-cross-legacy", "wasm-opt"].filter((name) => existsSync(join(tools, `${name}.wasm`)));
 
-const work = mkdtempSync(join(tmpdir(), "browser-files-"));
+const work = mkdtempSync(join(tmpdir(), "toolchain-files-"));
 try {
   for (const name of compilers) symlinkSync(join(tools, `${name}.wasm`), join(work, `${name}.wasm`));
   copyFileSync(buildWasm, join(work, "wasmplc-build.wasm"));

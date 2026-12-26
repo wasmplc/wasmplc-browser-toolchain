@@ -8,7 +8,7 @@
 //   <out>/cc.wasm, iecf.wasm, mpy-cross.wasm, wasm-opt.wasm
 //   <out>/mpy-cross-legacy.wasm  not run by the server (Wasmtime runs only
 //                                exnref): given to a browser without exnref
-//                                (tools/browser-files.mjs)
+//                                (tools/toolchain-files.mjs)
 //   <out>/wamrc-<release>.wasm   named by the WAMR it is, as the server picks one
 //   <out>/zig/lib, zig/rt        what cc.wasm reads
 //   <out>/identity.json          what each is, from pins.json
