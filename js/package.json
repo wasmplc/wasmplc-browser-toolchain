@@ -1,5 +1,5 @@
 {
-  "name": "@wasmplc/browser-toolchain",
+  "name": "@wasmplc/toolchain",
   "version": "0.1.0",
   "description": "Compilers and checkers built to WebAssembly, for the browser: checkers for Structured Text, MicroPython, C and C++, and a build of Structured Text and MicroPython programs",
   "type": "module",

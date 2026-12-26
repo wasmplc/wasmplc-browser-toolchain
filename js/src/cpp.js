@@ -10,7 +10,7 @@
 // only the program, not the standard headers again. Only the program's own
 // includes are in it, so a missing #include is still an error, as in zig.
 //
-//   import { checkCpp } from "@wasmplc/browser-toolchain/cpp";
+//   import { checkCpp } from "@wasmplc/toolchain/cpp";
 //   checkCpp(module, { "main.cpp": text, "plc.h": header });   // -> [{ file, line, column, severity, message }]
 
 import { runWasi } from "./wasi.js";

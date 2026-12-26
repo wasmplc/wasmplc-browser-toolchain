@@ -2,7 +2,7 @@
 // repository), so a program shows the error the build would give, on its
 // line, before Build is pressed. Each check runs in a fresh instance.
 //
-//   import { checkMicroPython } from "@wasmplc/browser-toolchain/micropython";
+//   import { checkMicroPython } from "@wasmplc/toolchain/micropython";
 //   checkMicroPython(module, text);   // -> [{ file, line, column, severity, message }]
 import { runWasi } from "./wasi.js";
 

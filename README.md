@@ -1,9 +1,10 @@
-# wasmplc-browser-toolchain
+# wasmplc-toolchain
 
-Compilers and checkers built to WebAssembly, so they run in a web browser
-(or Node) with no native tools: checkers for Structured Text, MicroPython,
-C and C++, and a complete build of Structured Text and MicroPython programs
-to WebAssembly.
+WasmPLC's toolchain, built to WebAssembly: one set of compilers, which an
+engineering server and a web browser (or Node) both run, with no native
+tools: checkers for Structured Text, MicroPython, C and C++, and a complete
+build of Structured Text and MicroPython programs to WebAssembly. (It was
+`wasmplc-browser-toolchain` until 2026-12-26: the server runs it too.)
 
 | Language | Checker | Corresponds to | Size |
 |---|---|---|---:|
@@ -196,10 +197,10 @@ the native stage-1 rustc's, then links it with `cc.wasm` and runs it.
 
 ## JavaScript: `js/`
 
-`@wasmplc/browser-toolchain`, plain JavaScript modules with no dependencies:
+`@wasmplc/toolchain`, plain JavaScript modules with no dependencies:
 
 ```js
-import { loadChecker } from "@wasmplc/browser-toolchain";
+import { loadChecker } from "@wasmplc/toolchain";
 const manifest = await (await fetch("/checkers/manifest.json")).json();
 const checker = await loadChecker(manifest, "micropython", { base: "/checkers/", server });
 checker?.check({ "main.py": text }); // [{ file, line, column, severity, message }]
@@ -208,7 +209,7 @@ checker?.check({ "main.py": text }); // [{ file, line, column, severity, message
 And the build:
 
 ```js
-import { build, newFs, addPack } from "@wasmplc/browser-toolchain/build";
+import { build, newFs, addPack } from "@wasmplc/toolchain/build";
 const fs = newFs();
 for (const pack of [sysroot, sources, objects]) addPack(fs, pack); // Uint8Arrays
 fs.files.set("work/main.st", new TextEncoder().encode(source));

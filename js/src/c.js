@@ -1,7 +1,7 @@
 // C's checker: Aro, the C front end inside the build's zig (aro/ in this
 // repository), for wasm32-freestanding. Each check runs in a fresh instance.
 //
-//   import { checkC } from "@wasmplc/browser-toolchain/c";
+//   import { checkC } from "@wasmplc/toolchain/c";
 //   checkC(module, { "main.c": text, "plc.h": header });   // -> [{ file, line, column, severity, message }]
 
 import { runWasi } from "./wasi.js";

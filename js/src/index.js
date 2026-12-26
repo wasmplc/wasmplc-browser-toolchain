@@ -2,7 +2,7 @@
 // for C and C++, the front ends inside the pinned zig), built to
 // WebAssembly and kept in the browser's Cache Storage.
 //
-//   import { loadChecker } from "@wasmplc/browser-toolchain";
+//   import { loadChecker } from "@wasmplc/toolchain";
 //   const manifest = await (await fetch("/checkers/manifest.json")).json();
 //   const checker = await loadChecker(manifest, "micropython", { base: "/checkers/", server });
 //   checker?.check({ "main.py": text });   // -> diagnostics; checker is null when it does not match `server`
